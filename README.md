@@ -1,5 +1,42 @@
 # llm-project
 
+## Quickstart
+
+The only thing you need is [Docker](https://www.docker.com/products/docker-desktop/) (Windows, macOS or Linux). Node is not required to run the project.
+
+**1. Clone the repository**
+
+```bash
+git clone <repository-url>
+cd llm-project
+```
+
+**2. Create the `.env` files from the templates** (the defaults work as-is for local development)
+
+macOS / Linux / Git Bash:
+
+```bash
+for d in identity-server mcp-server server shared; do cp src/backend/$d/.env.template src/backend/$d/.env; done
+```
+
+Windows PowerShell:
+
+```powershell
+foreach ($d in "identity-server","mcp-server","server","shared") { Copy-Item "src/backend/$d/.env.template" "src/backend/$d/.env" }
+```
+
+**3. Start everything**
+
+```bash
+docker compose -f docker-compose.development.yml up --build
+```
+
+The first run takes a few minutes while the LLM models download. Once it settles, open **http://localhost**.
+
+To stop, press `Ctrl+C`. To wipe all data and start fresh, run `docker compose -f docker-compose.development.yml down -v`.
+
+## Overview
+
 This is a monorepo containing multiple frontend, backend, infrastructure projects and an Ollama LLM runtime that are developed and run together in a single Docker Compose environment. Node ≥22 and npm ≥10 are required on the host only for local tooling and IDE support; all runtime code executes inside Linux Docker containers. The package manager is npm and uses workspaces, to install a package within a workspace use `npm install -w ./src/<path-to-project> <package-name>` in the root of the repository. The key components and projects are as follows: 
 
 - A TypeScript/React frontend.
