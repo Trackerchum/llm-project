@@ -2,7 +2,7 @@
 
 ## Quickstart
 
-The only thing you need is [Docker](https://www.docker.com/products/docker-desktop/) (Windows, macOS or Linux). Node is not required to run the project.
+The only thing you need is [Docker](https://www.docker.com/products/docker-desktop/) (Windows, macOS or Linux. Linux containers). Node is not required to run the project.
 
 **1. Clone the repository**
 
