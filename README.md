@@ -16,13 +16,13 @@ cd llm-project
 macOS / Linux / Git Bash:
 
 ```bash
-for d in identity-server mcp-server server shared; do cp src/backend/$d/.env.template src/backend/$d/.env; done
+for d in agent-server identity-server mcp-server server shared; do cp src/backend/$d/.env.template src/backend/$d/.env; done
 ```
 
 Windows PowerShell:
 
 ```powershell
-foreach ($d in "identity-server","mcp-server","server","shared") { Copy-Item "src/backend/$d/.env.template" "src/backend/$d/.env" }
+foreach ($d in "agent-server","identity-server","mcp-server","server","shared") { Copy-Item "src/backend/$d/.env.template" "src/backend/$d/.env" }
 ```
 
 **3. Start everything**
@@ -40,10 +40,11 @@ To stop, press `Ctrl+C`. To wipe all data and start fresh, run `docker compose -
 This is a monorepo containing multiple frontend, backend, infrastructure projects and an Ollama LLM runtime that are developed and run together in a single Docker Compose environment. Node ≥22 and npm ≥10 are required on the host only for local tooling and IDE support; all runtime code executes inside Linux Docker containers. The package manager is npm and uses workspaces, to install a package within a workspace use `npm install -w ./src/<path-to-project> <package-name>` in the root of the repository. The key components and projects are as follows: 
 
 - A TypeScript/React frontend.
-- A TypeScript/Express server.
+- A TypeScript/Express server. It handles authentication, chat history persistence and the public API, and delegates all LLM work to the agent server.
+- A TypeScript/Express agent server. A stateless "harness" that runs the LLM + tool-calling loop (see [Agent server](#agent-server)). It has no database access and is only reachable from the server.
 - A TypeScript/Express MCP server.
 - A TypeScript/Express identity server responsible for authentication and authorization.
-- A TypeScript project with components such as base controllers and utils, shared between the two backend servers.
+- A TypeScript project with components such as base controllers and utils, shared between the backend servers (the agent server is self-contained and does not use it).
 - A Redis database.
 - A MongoDB database.
 - An NGINX reverse proxy.
@@ -56,6 +57,16 @@ The main directory structure is as follows:
     │   ├── backend
     │   │   ├── identity-server
     │   │   │   ├── src
+    │   │   │   │   └── ...
+    │   │   │   ├── .env
+    │   │   │   ├── Dockerfile.development
+    │   │   │   ├── tsconfig.json
+    │   │   │   ├── package.json
+    │   │   │   └── tsup.config.json
+    │   │   ├── agent-server
+    │   │   │   ├── src
+    │   │   │   │   ├── contracts      (public API types only, no dependencies)
+    │   │   │   │   ├── harness        (agent loop, tool-call recovery, MCP tool routing)
     │   │   │   │   └── ...
     │   │   │   ├── .env
     │   │   │   ├── Dockerfile.development
@@ -111,6 +122,8 @@ Hot reload polling is enabled via `CHOKIDAR_USEPOLLING` and `WATCHPACK_POLLING`.
 
 NGINX on port 80 is the recommended entrypoint. For convenience/debugging, the frontend and APIs are also exposed directly on their own ports. Services are isolated into frontend/server networks; only NGINX bridges them. NGINX listens on port 80 and proxies requests to internal services; RedisInsight is exposed separately for development convenience.
 
+The agent server sits on its own `agent` network shared only with the server, and has no published port and no NGINX route. Ollama is only on the `agent-backends` network (shared with the agent server and the MCP server), so the agent server is the only service that can call it.
+
 NGINX (recommended): http://localhost
 - Frontend: http://localhost/
 - API: http://localhost/api/
@@ -125,6 +138,26 @@ Direct ports (optional / debugging):
 - RedisInsight: http://localhost:6479
 - Redis: http://localhost:6379
 - MongoDB: mongodb://localhost:27017
+
+## Agent server
+
+`src/backend/agent-server` runs the LLM harness: it asks the model for a reply, executes any tool calls the model makes against MCP servers, feeds the results back, and repeats until the model answers. It is deliberately stateless and self-contained (no database, no `@Shared` imports) so it can be extracted into its own repository or service later. The server loads and saves chat history and passes everything the agent needs in each request.
+
+| Route | Purpose |
+|---|---|
+| `POST /agent/run` | `{ model, messages, mcpServers }` → `{ response, messages }`. Runs the loop. `messages` is the full updated transcript for the caller to persist. |
+| `POST /agent/title` | `{ model, prompt }` → `{ title }`. Short chat title; separate so the caller can run it concurrently with `/run`. |
+| `POST /agent/generate` | `{ model, prompt }` → `{ response }`. Single completion. |
+| `GET /agent/models` | `{ models }`. Models available in Ollama. |
+| `GET /health` | Liveness (no auth). |
+
+The request/response types are in `agent-server/src/contracts` (types only, no dependencies) and are imported by the server through the `@AgentContracts` path alias. That folder is the unit to turn into a package or SDK on extraction.
+
+**MCP servers.** The caller says which MCP servers the agent may use in `mcpServers: [{ name, url, headers? }]` (the server builds this in `server/src/config/mcpServers.ts`; add entries there, or load them per user, to use more servers). The agent opens a fresh MCP session per server for each run and closes it afterwards, and merges the tools. If two servers expose a tool with the same name, both are exposed as `<server name>__<tool>`. If any server is unreachable the run fails with a 502.
+
+**Access control.** Besides network isolation, every `/agent` request must carry the shared secret in the `X-Agent-Token` header (`AGENT_TOKEN`, which must match in the server and agent env files). `MCP_ALLOWED_HOSTS` (optional, comma-separated `host` or `host:port`) restricts which hosts MCP server URLs may point at; set it, and validate server-side, before MCP server URLs can come from users (SSRF).
+
+**Tests.** `npm test` inside `src/backend/agent-server` or `src/backend/server` runs the jest suites.
 
 MongoDB defaults (development only):
 - Host (inside Docker network): `db-mongo`
