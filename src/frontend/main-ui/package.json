@@ -35,7 +35,19 @@
 		"extends": [
 			"react-app",
 			"react-app/jest"
-		]
+		],
+		"rules": {
+			"no-debugger": "error",
+			"no-console": [
+				"warn",
+				{
+					"allow": [
+						"warn",
+						"error"
+					]
+				}
+			]
+		}
 	},
 	"browserslist": {
 		"production": [
