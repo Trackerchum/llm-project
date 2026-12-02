@@ -1,39 +1,74 @@
-import { Express } from "express";
-import { AgentErrorResponse, AgentRunResponse } from "../../contracts";
-import { AgentError, runAgent, RunAgentDeps } from "../../harness";
+import { Express, Response } from "express";
+import { AgentErrorResponse } from "../../contracts";
+import { AgentError, generateText, generateTitle, listModels, OllamaOps, runAgent, RunAgentDeps } from "../../harness";
 import { Controller } from "../Controller";
+import { validatePromptRequest } from "./validatePromptRequest";
 import { validateRunRequest } from "./validateRunRequest";
 
-export class AgentController extends Controller {
-	private readonly deps: RunAgentDeps;
+type AgentControllerDeps = RunAgentDeps & { ollama: RunAgentDeps["ollama"] & OllamaOps };
 
-	constructor(baseUrl: string, deps: RunAgentDeps) {
+export class AgentController extends Controller {
+	private readonly deps: AgentControllerDeps;
+
+	constructor(baseUrl: string, deps: AgentControllerDeps) {
 		super(baseUrl);
 		this.deps = deps;
 	}
+
+	private sendError = (res: Response, statusCode: number, error: string, details?: unknown) => {
+		const body: AgentErrorResponse = { ok: false, error, ...(details !== undefined ? { details } : {}) };
+		return res.status(statusCode).json(body);
+	};
+
+	/** Runs `work`, sending its result as JSON or mapping failures to an error response. */
+	private respond = async (res: Response, work: () => Promise<object>) => {
+		try {
+			return res.json({ ok: true, ...(await work()) });
+		} catch (error) {
+			if (error instanceof AgentError) {
+				return this.sendError(res, error.statusCode, error.message, error.details);
+			}
+
+			console.error("Unexpected error in agent request.", error);
+			return this.sendError(res, 500, "Internal agent error.");
+		}
+	};
 
 	setupRoutes = (app: Express) => {
 		app.post(`${this.baseUrl}/run`, async (req, res) => {
 			const validationResult = validateRunRequest(req.body);
 			if (validationResult.ok === false) {
-				const body: AgentErrorResponse = { ok: false, error: validationResult.error };
-				return res.status(400).json(body);
+				return this.sendError(res, 400, validationResult.error);
 			}
 
-			try {
-				const result = await runAgent(validationResult.value, this.deps);
-				const body: AgentRunResponse = result;
-				return res.json(body);
-			} catch (error) {
-				if (error instanceof AgentError) {
-					const body: AgentErrorResponse = { ok: false, error: error.message, details: error.details };
-					return res.status(error.statusCode).json(body);
-				}
-
-				console.error("Unexpected error while running agent.", error);
-				const body: AgentErrorResponse = { ok: false, error: "Internal agent error." };
-				return res.status(500).json(body);
-			}
+			return this.respond(res, async () => {
+				const { response, messages } = await runAgent(validationResult.value, this.deps);
+				return { response, messages };
+			});
 		});
+
+		app.post(`${this.baseUrl}/title`, async (req, res) => {
+			const validationResult = validatePromptRequest(req.body);
+			if (validationResult.ok === false) {
+				return this.sendError(res, 400, validationResult.error);
+			}
+
+			const { model, prompt } = validationResult.value;
+			return this.respond(res, async () => ({ title: await generateTitle(this.deps.ollama, model, prompt) }));
+		});
+
+		app.post(`${this.baseUrl}/generate`, async (req, res) => {
+			const validationResult = validatePromptRequest(req.body);
+			if (validationResult.ok === false) {
+				return this.sendError(res, 400, validationResult.error);
+			}
+
+			const { model, prompt } = validationResult.value;
+			return this.respond(res, async () => ({ response: await generateText(this.deps.ollama, model, prompt) }));
+		});
+
+		app.get(`${this.baseUrl}/models`, async (_req, res) =>
+			this.respond(res, async () => ({ models: await listModels(this.deps.ollama) })),
+		);
 	};
 }

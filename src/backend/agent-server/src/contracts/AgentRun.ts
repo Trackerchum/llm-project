@@ -1,3 +1,4 @@
+import { AgentErrorResponse } from "./AgentErrorResponse";
 import { McpServerConfig } from "./McpServerConfig";
 import { Message } from "./Message";
 
@@ -27,10 +28,4 @@ type AgentRunSuccess = {
 
 type AgentRunResponse = AgentRunSuccess | AgentErrorResponse;
 
-type AgentErrorResponse = {
-	ok: false;
-	error: string;
-	details?: unknown;
-};
-
-export { type AgentRunRequest, type AgentRunSuccess, type AgentRunResponse, type AgentErrorResponse };
+export { type AgentRunRequest, type AgentRunSuccess, type AgentRunResponse };

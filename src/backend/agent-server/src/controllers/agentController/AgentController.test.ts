@@ -1,0 +1,120 @@
+import express from "express";
+import { Server } from "node:http";
+import { AddressInfo } from "node:net";
+import { AgentController } from "./AgentController";
+
+const chatResponse = (content: string) => ({
+	ok: true as const,
+	response: { model: "m", created_at: "", message: { role: "assistant" as const, content } },
+});
+
+describe("AgentController (over HTTP)", () => {
+	const ollama = {
+		chat: jest.fn(),
+		generate: jest.fn(),
+		listModels: jest.fn(),
+	};
+	let server: Server;
+	let baseUrl: string;
+
+	beforeAll(async () => {
+		const app = express();
+		app.use(express.json());
+		new AgentController("/agent", { ollama }).setupRoutes(app);
+		await new Promise<void>((resolve) => {
+			server = app.listen(0, "127.0.0.1", () => resolve());
+		});
+		baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	});
+
+	afterAll(async () => {
+		await new Promise((resolve) => server.close(resolve));
+	});
+
+	beforeEach(() => {
+		ollama.chat.mockReset();
+		ollama.generate.mockReset();
+		ollama.listModels.mockReset();
+	});
+
+	const post = async (path: string, body: unknown) => {
+		const response = await fetch(`${baseUrl}${path}`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+		return { status: response.status, body: (await response.json()) as any };
+	};
+
+	it("POST /agent/run returns the response and transcript", async () => {
+		ollama.chat.mockResolvedValue(chatResponse("Hello!"));
+
+		const { status, body } = await post("/agent/run", { model: "m", messages: [{ role: "user", content: "hi" }] });
+
+		expect(status).toBe(200);
+		expect(body.ok).toBe(true);
+		expect(body.response).toBe("Hello!");
+		expect(body.messages.map((message: { role: string }) => message.role)).toEqual(["system", "user", "assistant"]);
+	});
+
+	it("POST /agent/run validates the body", async () => {
+		const { status, body } = await post("/agent/run", { model: "m", messages: [] });
+
+		expect(status).toBe(400);
+		expect(body).toEqual({ ok: false, error: "Error, messages must be a non-empty array." });
+	});
+
+	it("POST /agent/run forwards Ollama failures with their status", async () => {
+		ollama.chat.mockResolvedValue({ ok: false, error: "ollama_error", statusCode: 404, body: "no such model" });
+
+		const { status, body } = await post("/agent/run", { model: "m", messages: [{ role: "user", content: "hi" }] });
+
+		expect(status).toBe(404);
+		expect(body).toEqual({ ok: false, error: "ollama_error", details: { body: "no such model" } });
+	});
+
+	it("POST /agent/run reports MCP server failures as 502", async () => {
+		const { status, body } = await post("/agent/run", {
+			model: "m",
+			messages: [{ role: "user", content: "hi" }],
+			mcpServers: [{ name: "dead", url: "http://127.0.0.1:1/mcp" }],
+		});
+
+		expect(status).toBe(502);
+		expect(body.error).toContain('MCP server "dead"');
+		expect(ollama.chat).not.toHaveBeenCalled();
+	});
+
+	it("POST /agent/title returns a trimmed title", async () => {
+		ollama.generate.mockResolvedValue({ ok: true, response: " Cat Facts " });
+
+		const { status, body } = await post("/agent/title", { model: "m", prompt: "Tell me about cats" });
+
+		expect(status).toBe(200);
+		expect(body).toEqual({ ok: true, title: "Cat Facts" });
+	});
+
+	it("POST /agent/generate returns the completion", async () => {
+		ollama.generate.mockResolvedValue({ ok: true, response: "hi" });
+
+		const { body } = await post("/agent/generate", { model: "m", prompt: "say hi" });
+
+		expect(body).toEqual({ ok: true, response: "hi" });
+	});
+
+	it("POST /agent/title and /generate validate the body", async () => {
+		expect((await post("/agent/title", { model: "m", prompt: " " })).status).toBe(400);
+		expect((await post("/agent/generate", { prompt: "x" })).status).toBe(400);
+	});
+
+	it("GET /agent/models lists models and maps failures", async () => {
+		ollama.listModels.mockResolvedValueOnce({ ok: true, models: ["a", "b"] });
+		let response = await fetch(`${baseUrl}/agent/models`);
+		expect(await response.json()).toEqual({ ok: true, models: ["a", "b"] });
+
+		ollama.listModels.mockResolvedValueOnce({ ok: false, error: "fetch failed" });
+		response = await fetch(`${baseUrl}/agent/models`);
+		expect(response.status).toBe(502);
+		expect(await response.json()).toMatchObject({ ok: false, error: "fetch failed" });
+	});
+});
