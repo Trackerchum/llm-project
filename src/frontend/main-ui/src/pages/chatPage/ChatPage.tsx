@@ -38,6 +38,8 @@ const ChatPage = () => {
 	const [chatHistories, setChatHistories] = useState<Array<ChatHistory>>([]);
 	const [stateActiveChatId, setStateActiveChatId] = useState("");
 	const [deletingChatIds, setDeletingChatIds] = useState<string[]>([]);
+	/** Set once the server says nobody is signed in, so these chats only last for this browser session. */
+	const [isAnonymous, setIsAnonymous] = useState(false);
 	/** The assistant reply being streamed, shown under the messages of the chat it belongs to. */
 	const [streamingReply, setStreamingReply] = useState<StreamingReply | null>(null);
 	const chatContainerRef = useRef<HTMLDivElement | null>(null);
@@ -95,14 +97,8 @@ const ChatPage = () => {
 	}, [addNotification]);
 
 	useEffect(() => {
+		// Runs again when the user signs in or out (the token changes), since that changes whose chats these are.
 		const abortController = new AbortController();
-
-		if (!user?.token) {
-			setIsFetchingChatHistories(false);
-			return () => {
-				abortController.abort();
-			};
-		}
 
 		const fetchChatHistories = async () => {
 			setIsFetchingChatHistories(true);
@@ -120,6 +116,7 @@ const ChatPage = () => {
 					return;
 				}
 
+				setIsAnonymous(response.data.anonymous === true);
 				if (response.data.chatHistories?.length > 0) {
 					const histories = response.data.chatHistories.map((chatHistory) => ({
 						id: chatHistory.id,
@@ -137,7 +134,13 @@ const ChatPage = () => {
 								text: message.content,
 							})),
 					}));
-					setActiveChatId(window.localStorage.getItem("activeChatId") ?? histories[histories.length - 1].id);
+					// The remembered chat may belong to someone else (after signing in or out) or be gone.
+					const rememberedChatId = window.localStorage.getItem("activeChatId");
+					setActiveChatId(
+						histories.some((history) => history.id === rememberedChatId)
+							? (rememberedChatId as string)
+							: histories[histories.length - 1].id,
+					);
 					setChatHistories(histories);
 				} else {
 					const newChat: ChatHistory = {
@@ -198,10 +201,6 @@ const ChatPage = () => {
 		}
 		if (!promptText) {
 			window.alert("Prompt text mustn't be blank");
-			return;
-		}
-		if (!user?.id || !user?.token) {
-			window.alert("You must be signed in");
 			return;
 		}
 		if (!selectedModel) {
@@ -452,6 +451,13 @@ const ChatPage = () => {
 						<LoadingText text="Fetching chat history" />
 					) : (
 						<>
+							{isAnonymous && (
+								<p className="anonymousNotice" role="note">
+									You're chatting without an account, so these chats are only kept for a while on this
+									browser. <a href="/register">Sign up</a> or <a href="/login">log in</a> to save your
+									chats to your account.
+								</p>
+							)}
 							<div className={hasMessages ? "chatWindow" : "chatWindow empty"}>
 								{hasMessages && (
 									<div

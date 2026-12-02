@@ -34,7 +34,10 @@ const toErrorMessage = (error: unknown): string => {
 
 export type ChatHistoriesResponse = {
 	ok: true;
-	userId: string;
+	/** True when nobody is signed in: the chats belong to this browser session and are only kept for a while. */
+	anonymous: boolean;
+	/** Only set for a signed-in user. */
+	userId?: string;
 	chatHistories: Array<{
 		id: string;
 		name: string;

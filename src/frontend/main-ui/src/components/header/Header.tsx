@@ -10,11 +10,7 @@ const Header = () => {
 			<div className="container">
 				<div className="navBar">
 					<a href="/">{appName}</a>
-					{user && (
-						<>
-							<a href="/chat">Chat</a>
-						</>
-					)}
+					<a href="/chat">Chat</a>
 					{/* <a href="/mcp">MCP test</a>
 					<p>|</p> */}
 				</div>

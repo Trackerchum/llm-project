@@ -5,6 +5,23 @@
 	min-height: 0;
 	overflow: hidden;
 
+	.anonymousNotice {
+		flex: 0 0 auto;
+		margin: 0 0 0.75rem;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid #f3d38b;
+		border-radius: 10px;
+		background: #fff8e6;
+		color: #5c4300;
+		font-size: 0.9rem;
+		text-align: left;
+
+		a {
+			color: inherit;
+			font-weight: 600;
+		}
+	}
+
 	.chatWindow {
 		display: flex;
 		flex: 1 1 auto;
