@@ -10,6 +10,7 @@
 		"test:watch": "jest --watch",
 		"prettier:write": "npx prettier . --write",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"lint": "eslint --max-warnings=0 src",
 		"prettier:check": "npx prettier . --check"
 	},
 	"dependencies": {
@@ -26,7 +27,9 @@
 		"@types/jsonwebtoken": "^9.0.10",
 		"@types/node": "^25.2.0",
 		"@types/redis": "^4.0.10",
+		"@untitled-llm-project/eslint-config-backend": "*",
 		"concurrently": "^9.2.1",
+		"eslint": "^8.57.1",
 		"prettier": "3.8.1",
 		"ts-jest": "^29.4.6",
 		"tsup": "^8.5.1",

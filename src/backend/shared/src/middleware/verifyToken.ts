@@ -12,7 +12,7 @@ export const verifyToken = (req: express.Request, res: express.Response, next: e
 		const decoded = jwt.verify(token, process.env.JWT_KEY || "");
 		req.body = { ...(req.body || {}), user: decoded };
 		res.locals.user = decoded;
-	} catch (err) {
+	} catch {
 		return res.status(401).send("Invalid Token");
 	}
 	return next();
