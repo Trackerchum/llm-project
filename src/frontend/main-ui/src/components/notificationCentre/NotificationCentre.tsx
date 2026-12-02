@@ -31,11 +31,13 @@ const NotificationCentre = () => {
 	}, [notifications, removeNotification]);
 
 	useEffect(() => {
+		// The Map instance never changes, so capturing it here is safe and satisfies exhaustive-deps.
+		const timers = timersRef.current;
 		return () => {
-			timersRef.current.forEach((timerId) => {
+			timers.forEach((timerId) => {
 				window.clearTimeout(timerId);
 			});
-			timersRef.current.clear();
+			timers.clear();
 		};
 	}, []);
 

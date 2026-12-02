@@ -186,10 +186,18 @@ describe("ChatController", () => {
 						.filter(Boolean)
 						.map((block) => {
 							const [eventLine, dataLine] = block.split("\n");
-							return { event: eventLine.replace("event: ", ""), data: JSON.parse(dataLine.replace("data: ", "")) };
+							return {
+								event: eventLine.replace("event: ", ""),
+								data: JSON.parse(dataLine.replace("data: ", "")),
+							};
 						})
 				: [];
-			return { status: response.status, headers: response.headers, events, json: isStream ? undefined : JSON.parse(text) };
+			return {
+				status: response.status,
+				headers: response.headers,
+				events,
+				json: isStream ? undefined : JSON.parse(text),
+			};
 		};
 
 		it("streams the agent's progress as server-sent events, then saves and sends done", async () => {

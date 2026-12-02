@@ -26,13 +26,28 @@
 		"build": "react-scripts build",
 		"test": "react-scripts test",
 		"eject": "react-scripts eject",
-		"prettier:write": "npx prettier . --write"
+		"prettier:write": "npx prettier . --write",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"lint": "eslint --max-warnings=0 src",
+		"prettier:check": "npx prettier . --check"
 	},
 	"eslintConfig": {
 		"extends": [
 			"react-app",
 			"react-app/jest"
-		]
+		],
+		"rules": {
+			"no-debugger": "error",
+			"no-console": [
+				"warn",
+				{
+					"allow": [
+						"warn",
+						"error"
+					]
+				}
+			]
+		}
 	},
 	"browserslist": {
 		"production": [

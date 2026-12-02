@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const inputSchema = z.object({
 	query: z.string().min(1).describe("The web search query."),
-	maxResults: z
-		.coerce.number()
+	maxResults: z.coerce
+		.number()
 		.int()
 		.min(1)
 		.max(10)
