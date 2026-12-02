@@ -9,6 +9,7 @@ import { getMcpServers } from "../../config/mcpServers";
 import { validateChatPostBody } from "./validateChatPostBody";
 
 const FALLBACK_CHAT_NAME = "New chat";
+const IS_DEV = process.env.NODE_ENV === "dev";
 
 export class ChatController extends BaseController {
 	private readonly agentClient: AgentClient;
@@ -95,8 +96,8 @@ export class ChatController extends BaseController {
 				response: run.data.response,
 				chatId: chatHistory.id,
 				name: chatName,
-				// for degugging only, don't expose in prod/staging
-				chatHistory,
+				// For debugging only. Allowlist dev so any other/unset NODE_ENV (prod, staging) never exposes it.
+				...(IS_DEV ? { chatHistory } : {}),
 			});
 		});
 	};
