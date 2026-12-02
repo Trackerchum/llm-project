@@ -1,0 +1,33 @@
+# CLAUDE.md
+
+Guidance for AI coding agents working in this repository. See [README.md](README.md) for what the project is and how to run it.
+
+## Branches and parallel sessions
+
+Several agent sessions often work on this repository at the same time. A git checkout has one checked-out branch and one set of uncommitted changes, shared by everything working in that folder, so one session switching branches drags along or hides another session's work.
+
+- **Work in your own git worktree when other sessions may be using this repository**, not in the main `llm-project` folder. If you are in the main folder, create one: `git worktree add -b <branch> <path> origin/master`.
+- **Start every task on a new branch cut from the latest `origin/master`**: `git fetch origin` first. Never build on an existing feature branch unless the task is to continue that branch's open PR. Check with `gh pr list --state merged --head <branch>` whether it has already been merged.
+- **Never switch branches, stash, reset or clean while there are uncommitted changes you did not make.** They belong to another session or to the user. Stop and ask instead.
+- **Commit your work to your branch as you go**, so it cannot be carried onto another session's branch.
+- **One task per branch and PR.** If you find unrelated changes in your working tree, leave them out of your commits and tell the user.
+- Branch names use a conventional-commit prefix: `feat/`, `fix/`, `docs/`, `ci/`, `chore/`. Commit messages follow Conventional Commits (`ci(backend): ...`).
+- `master` is protected. Changes land through a PR that passes the **Typecheck, lint & build** check.
+
+## Checks to run before committing
+
+These match CI (`.github/workflows/ci.yml`). Run from the repository root with `CI=true` (CRA treats warnings as errors under CI):
+
+```bash
+npm run typecheck
+npm run lint
+npm run prettier:check
+npm run build
+```
+
+Tests run per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`.
+
+## Dependencies
+
+- npm workspaces: install into a project with `npm install -w ./src/<path-to-project> <package>` from the root, and commit the updated `package-lock.json`.
+- The frontend is on Create React App, which pins ESLint 8 at the repository root. Don't add ESLint 9+ to any workspace until the frontend leaves CRA: npm cannot resolve it alongside ESLint 8.
