@@ -250,6 +250,39 @@ describe("ChatController", () => {
 			expect(mockSaveHistory).not.toHaveBeenCalled();
 		});
 
+		it("treats a client disconnect as a cancel: aborts the agent run and saves nothing", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "T" } });
+			let agentSignal: AbortSignal | undefined;
+			let runSettled!: () => void;
+			const settled = new Promise<void>((resolve) => {
+				runSettled = resolve;
+			});
+			agentClient.runStream.mockImplementation(async (_request, { onEvent, signal }) => {
+				agentSignal = signal;
+				onEvent({ type: "delta", content: "Hi" });
+				// Like the real client: a finished run comes back even if the cancel raced it.
+				await new Promise((resolve) => signal.addEventListener("abort", resolve));
+				setImmediate(runSettled);
+				return { ok: true, data: { ok: true, response: "Hi there", messages: agentMessages } };
+			});
+
+			const browser = new AbortController();
+			const response = await fetch(`${baseUrl}/chat/stream`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ prompt: "hello", chatId: "", model: "llama" }),
+				signal: browser.signal,
+			});
+			const reader = response.body!.getReader();
+			await reader.read(); // the first delta
+			browser.abort();
+			await settled;
+
+			expect(agentSignal?.aborted).toBe(true);
+			expect(mockSaveHistory).not.toHaveBeenCalled();
+		});
+
 		it("validates the body like POST /chat", async () => {
 			const { status } = await chatStream({ prompt: "", chatId: "", model: "llama" });
 			expect(status).toBe(400);

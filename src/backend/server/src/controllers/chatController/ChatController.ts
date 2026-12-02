@@ -53,6 +53,18 @@ export class ChatController extends BaseController {
 	};
 
 	private handleChat = async (req: Request, res: Response, mode: ChatMode) => {
+		// Streaming clients cancel by disconnecting. A cancelled request stops the agent (and so the model) and saves
+		// nothing. Listen from the start so a cancel during the steps before the run is caught too.
+		const abortController = new AbortController();
+		if (mode === "stream") {
+			res.on("close", () => {
+				if (!res.writableFinished) {
+					abortController.abort();
+				}
+			});
+		}
+		const isCancelled = () => abortController.signal.aborted;
+
 		const validationResult = validateChatPostBody(req.body);
 		if (validationResult.ok === false) {
 			return res.status(400).json({
@@ -100,17 +112,11 @@ export class ChatController extends BaseController {
 			mcpServers: getMcpServers(),
 		};
 
-		const events = createEventStream(res);
-		// If the browser goes away mid-stream, stop the agent (and so the model) instead of finishing unseen work.
-		const abortController = new AbortController();
-		if (mode === "stream") {
-			res.on("close", () => {
-				if (!res.writableFinished) {
-					abortController.abort();
-				}
-			});
+		if (isCancelled()) {
+			return undefined;
 		}
 
+		const events = createEventStream(res);
 		const run = await logger("Agent run", () =>
 			mode === "stream"
 				? this.agentClient.runStream(runRequest, {
@@ -120,8 +126,7 @@ export class ChatController extends BaseController {
 				: this.agentClient.run(runRequest),
 		);
 
-		if (abortController.signal.aborted) {
-			// Nobody is listening and the run did not finish, so there is nothing to save.
+		if (isCancelled()) {
 			return undefined;
 		}
 
@@ -140,6 +145,11 @@ export class ChatController extends BaseController {
 		if (chatName === undefined) {
 			const title = await chatNamePromise;
 			chatName = title?.ok ? title.data.title : FALLBACK_CHAT_NAME;
+		}
+
+		// The run may have finished just as the client cancelled (e.g. while the title was still being generated).
+		if (isCancelled()) {
+			return undefined;
 		}
 
 		const chatHistory = {

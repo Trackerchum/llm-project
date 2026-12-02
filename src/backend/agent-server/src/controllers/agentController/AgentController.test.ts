@@ -167,6 +167,34 @@ describe("AgentController (over HTTP)", () => {
 		});
 	});
 
+	it("POST /agent/run/stream aborts the model request when the caller disconnects", async () => {
+		let modelSignal: AbortSignal | undefined;
+		let modelAborted!: () => void;
+		const aborted = new Promise<void>((resolve) => {
+			modelAborted = resolve;
+		});
+		ollama.chat.mockImplementation(async (_chat, _model, options) => {
+			modelSignal = options.signal;
+			options.onDelta("Hel");
+			await new Promise((resolve) => options.signal.addEventListener("abort", resolve));
+			modelAborted();
+			return { ok: false, error: "aborted", statusCode: 502, body: "" };
+		});
+
+		const caller = new AbortController();
+		const response = await fetch(`${baseUrl}/agent/run/stream`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+			signal: caller.signal,
+		});
+		await response.body!.getReader().read();
+		caller.abort();
+		await aborted;
+
+		expect(modelSignal?.aborted).toBe(true);
+	});
+
 	it("POST /agent/run/stream validates the body", async () => {
 		const { status } = await post("/agent/run/stream", { model: "m", messages: [] });
 		expect(status).toBe(400);
