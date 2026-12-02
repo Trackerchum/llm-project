@@ -11,7 +11,7 @@ export type ChatHistoriesResponse = {
 			content: string;
 			tool_name?: string;
 		}>;
-		tools: unknown[];
+		tools?: unknown[];
 	}>;
 };
 

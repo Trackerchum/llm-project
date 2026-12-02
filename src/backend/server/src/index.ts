@@ -1,6 +1,7 @@
 import express from "express";
 import * as dotenv from "dotenv";
 import { getDIClasses, setupControllers, setupGracefulShutdown } from "@Shared/controllers";
+import { AgentClient } from "./clients/agentClient";
 import { ChatController, ChatHistoryController, GenerateController, HomeController } from "./controllers";
 
 dotenv.config();
@@ -21,15 +22,17 @@ const diClasses = getDIClasses({
 	},
 });
 
+const agentClient = new AgentClient(process.env.AGENT_BASE_URL);
+
 Promise.all([diClasses.redisClient.connect(), diClasses.mongoClient.connect()])
 	.then(() => {
 		setupControllers(
 			app,
 			[
 				new HomeController("/"),
-				new ChatController("/chat"),
+				new ChatController("/chat", agentClient),
 				new ChatHistoryController("/chatHistory"),
-				new GenerateController("/generate"),
+				new GenerateController("/generate", agentClient),
 			],
 			diClasses,
 		);

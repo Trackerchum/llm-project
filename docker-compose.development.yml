@@ -60,6 +60,8 @@ services:
         condition: service_started
       db-mongo:
         condition: service_healthy
+      agent-server:
+        condition: service_started
     networks:
       - server
       - agent
@@ -82,6 +84,8 @@ services:
     depends_on:
       dependencies:
         condition: service_completed_successfully
+      mcp-server:
+        condition: service_started
     networks:
       - agent
       - agent-backends

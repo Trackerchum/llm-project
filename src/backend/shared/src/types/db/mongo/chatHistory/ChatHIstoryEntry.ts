@@ -6,7 +6,8 @@ interface ChatHistoryEntry {
 	id: UUID;
 	name: string;
 	messages: Message[];
-	tools: OllamaTool[];
+	/** Legacy: older chats stored the tool list they were run with. No longer written. */
+	tools?: OllamaTool[];
 }
 
 export { type ChatHistoryEntry };

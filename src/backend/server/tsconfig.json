@@ -2,9 +2,9 @@
 	"extends": "../tsconfig.json",
 	"compilerOptions": {
 		"paths": {
-			"@Shared/*": [
-				"../shared/src/*"
-			],
+			"@Shared/*": ["../shared/src/*"],
+			// Types-only public contract of the agent-server.
+			"@AgentContracts": ["../agent-server/src/contracts"]
 		}
 	}
 }

@@ -1,21 +1,27 @@
 import { BaseController } from "@Shared/controllers";
 import { logger } from "@Shared/logging";
 import { Express } from "express";
+import { AgentClient } from "../../clients/agentClient";
 
 export class GenerateController extends BaseController {
-	constructor(baseUrl: string) {
+	private readonly agentClient: AgentClient;
+
+	constructor(baseUrl: string, agentClient: AgentClient) {
 		super(baseUrl);
+		this.agentClient = agentClient;
 	}
 
 	setupRoutes = (app: Express) => {
 		app.get(`${this.baseUrl}/models`, async (_req, res) => {
-			const response = await logger("Ollama list models", () => this.ollamaClient.listModels());
+			const response = await logger("Agent list models", () => this.agentClient.listModels());
 
-			if (response.error) {
-				return res.status(response.status ?? 502).json(response);
+			if (response.ok === false) {
+				return res
+					.status(response.status)
+					.json({ ok: false, error: response.error, details: response.details });
 			}
 
-			return res.json({ ok: true, models: response.models });
+			return res.json({ ok: true, models: response.data.models });
 		});
 
 		app.post(this.baseUrl, async (req, res) => {
@@ -36,13 +42,15 @@ export class GenerateController extends BaseController {
 				});
 			}
 
-			const response = await logger("Ollama generate", () => this.ollamaClient.generate(prompt, model));
+			const response = await logger("Agent generate", () => this.agentClient.generate({ prompt, model }));
 
-			if (response.error) {
-				return res.status(502).json(response);
+			if (response.ok === false) {
+				return res
+					.status(response.status)
+					.json({ ok: false, error: response.error, details: response.details });
 			}
 
-			return res.json({ ok: true, response: response.response });
+			return res.json({ ok: true, response: response.data.response });
 		});
 	};
 }

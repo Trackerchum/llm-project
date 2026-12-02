@@ -37,6 +37,17 @@ describe("validateRunRequest", () => {
 		expect(result.ok).toBe(true);
 	});
 
+	it("fills in missing tool call ids from chats stored by older versions", () => {
+		const result = validateRunRequest({
+			model: "m",
+			messages: [{ role: "assistant", content: "", tool_calls: [{ function: { name: "t", arguments: {} } }] }],
+		});
+
+		expect(result.ok).toBe(true);
+		const message = result.ok ? result.value.messages[0] : undefined;
+		expect(message?.role === "assistant" && typeof message.tool_calls?.[0].id).toBe("string");
+	});
+
 	it("rejects bad bodies and models", () => {
 		expect(errorOf(null)).toBe("Invalid request body.");
 		expect(errorOf([])).toBe("Invalid request body.");

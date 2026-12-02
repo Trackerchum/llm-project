@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { AgentRunRequest, McpServerConfig, Message, ToolCall } from "../../contracts";
 
 type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -5,9 +6,10 @@ type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === "object" && !Array.isArray(value);
 
-const isToolCall = (value: unknown): value is ToolCall =>
+// `id` is optional because chats stored by older versions may have tool calls without one.
+const isToolCall = (value: unknown): value is Omit<ToolCall, "id"> & { id?: string } =>
 	isRecord(value) &&
-	typeof value.id === "string" &&
+	(value.id === undefined || typeof value.id === "string") &&
 	isRecord(value.function) &&
 	typeof value.function.name === "string" &&
 	isRecord(value.function.arguments);
@@ -81,6 +83,14 @@ const validateMcpServers = (value: unknown): string | null => {
 	return null;
 };
 
+const withToolCallIds = (message: Message): Message =>
+	message.role === "assistant" && message.tool_calls
+		? {
+				...message,
+				tool_calls: message.tool_calls.map((toolCall) => ({ ...toolCall, id: toolCall.id ?? randomUUID() })),
+			}
+		: message;
+
 const validateRunRequest = (body: unknown): ValidationResult<AgentRunRequest> => {
 	if (!isRecord(body)) {
 		return { ok: false, error: "Invalid request body." };
@@ -114,7 +124,7 @@ const validateRunRequest = (body: unknown): ValidationResult<AgentRunRequest> =>
 		ok: true,
 		value: {
 			model: model.trim(),
-			messages: messages as Message[],
+			messages: (messages as Message[]).map(withToolCallIds),
 			mcpServers: mcpServers as McpServerConfig[] | undefined,
 		},
 	};
