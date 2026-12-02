@@ -2,7 +2,10 @@
 
 ## Quickstart
 
-The only thing you need is [Docker](https://www.docker.com/products/docker-desktop/) (Windows, macOS or Linux. Linux containers). Node is not required to run the project.
+You need two things installed (Windows, macOS or Linux):
+
+- [Docker](https://www.docker.com/products/docker-desktop/) with Docker Compose v2, using Linux containers. Everything runs inside it.
+- [Node](https://nodejs.org/) ≥22 with npm ≥10. Used for the setup and run commands below, and for local tooling and IDE support.
 
 **1. Clone the repository**
 
@@ -11,25 +14,31 @@ git clone <repository-url>
 cd llm-project
 ```
 
-**2. Create the `.env` files from the templates** (the defaults work as-is for local development)
-
-macOS / Linux / Git Bash:
+**2. Run the setup script**
 
 ```bash
-for d in agent-server identity-server mcp-server server shared; do cp src/backend/$d/.env.template src/backend/$d/.env; done
+npm run setup
 ```
 
-Windows PowerShell:
+This runs `scripts/setup.mjs`, a plain Node script that works the same on every OS. It:
 
-```powershell
-foreach ($d in "agent-server","identity-server","mcp-server","server","shared") { Copy-Item "src/backend/$d/.env.template" "src/backend/$d/.env" }
-```
+- checks that Node meets the required version and that Docker and Docker Compose are installed and running, and warns if not;
+- creates a `.env` file next to every `.env.template` under `src/` (the defaults work as-is for local development). Existing `.env` files are left alone; run `npm run setup -- --force` to reset them to the templates.
+
+It is safe to run again at any time, for example after pulling a change that adds a new `.env.template`.
 
 **3. Start everything**
 
 ```bash
-docker compose -f docker-compose.development.yml up --build
+npm run dev
 ```
+
+This runs `docker compose -f docker-compose.development.yml up --build`, which:
+
+- builds the development images for the frontend, server, agent server, MCP server, identity server, Redis, MongoDB and NGINX;
+- runs a one-off `dependencies` container that installs the npm workspaces into a shared Docker volume (your local `node_modules` is not used by the containers);
+- starts every service: the apps above, MongoDB, Redis, RedisInsight, NGINX and Ollama;
+- runs a one-off `llm-ollama-init` container that pulls the LLM models listed in `OLLAMA_MODELS`.
 
 The first run takes a few minutes while the LLM models download. Once it settles, open **http://localhost**.
 
@@ -37,7 +46,7 @@ To stop, press `Ctrl+C`. To wipe all data and start fresh, run `docker compose -
 
 ## Overview
 
-This is a monorepo containing multiple frontend, backend, infrastructure projects and an Ollama LLM runtime that are developed and run together in a single Docker Compose environment. Node ≥22 and npm ≥10 are required on the host only for local tooling and IDE support; all runtime code executes inside Linux Docker containers. The package manager is npm and uses workspaces, to install a package within a workspace use `npm install -w ./src/<path-to-project> <package-name>` in the root of the repository. The key components and projects are as follows: 
+This is a monorepo containing multiple frontend, backend, infrastructure projects and an Ollama LLM runtime that are developed and run together in a single Docker Compose environment. Node ≥22 and npm ≥10 are required on the host for the setup and run commands, local tooling and IDE support; all runtime code executes inside Linux Docker containers. The package manager is npm and uses workspaces, to install a package within a workspace use `npm install -w ./src/<path-to-project> <package-name>` in the root of the repository. The key components and projects are as follows: 
 
 - A TypeScript/React frontend.
 - A TypeScript/Express server. It handles authentication, chat history persistence and the public API, and delegates all LLM work to the agent server.
@@ -111,6 +120,8 @@ The main directory structure is as follows:
     │       └── nginx
     │           ├── default.conf
     │           └── Dockerfile.development
+    ├── scripts
+    │   └── setup.mjs
     ├── .dockerignore
     ├── .gitignore
     ├── docker-compose.development.yml
@@ -118,7 +129,7 @@ The main directory structure is as follows:
     ├── package.json
     └── README.md
 
-Hot reload polling is enabled via `CHOKIDAR_USEPOLLING` and `WATCHPACK_POLLING`. THIS SETUP IS DEVELOPMENT-ONLY; production images and deployment will be handled separately. Once the `.env` files are created in the relevant projects specified above, Docker Compose is used to bring up all projects and components with a single command. The required `.env` variables can be found in the `.env.template` files in the same directory. The root `docker-compose.development.yml` file references all project-level `Dockerfile.development` files. RedisInsight is included only via a prebuilt image defined directly in the compose file. The project will be developed by hosts using Windows, macOS and Linux, and all Docker containers are built Linux based. Operating system compatibility and developer experience on development hosts is key. Any developer on any of those three main operating systems should be able to pull the repository from GitHub, and run the command `docker compose -f docker-compose.development.yml up --build` (or `npm run dev` in the repository root) to run everything with minimal setup after installing Docker. Note this will take a few minutes on first run due to the size of the LLM.
+Hot reload polling is enabled via `CHOKIDAR_USEPOLLING` and `WATCHPACK_POLLING`. THIS SETUP IS DEVELOPMENT-ONLY; production images and deployment will be handled separately. Once the `.env` files are created in the relevant projects specified above, Docker Compose is used to bring up all projects and components with a single command. The required `.env` variables can be found in the `.env.template` files in the same directory. The root `docker-compose.development.yml` file references all project-level `Dockerfile.development` files. RedisInsight is included only via a prebuilt image defined directly in the compose file. The project will be developed by hosts using Windows, macOS and Linux, and all Docker containers are built Linux based. Operating system compatibility and developer experience on development hosts is key. Any developer on any of those three main operating systems should be able to pull the repository from GitHub, install Docker and Node, and run `npm run setup` then `npm run dev` in the repository root to run everything with minimal setup. Note this will take a few minutes on first run due to the size of the LLM.
 
 NGINX on port 80 is the recommended entrypoint. For convenience/debugging, the frontend and APIs are also exposed directly on their own ports. Services are isolated into frontend/server networks; only NGINX bridges them. NGINX listens on port 80 and proxies requests to internal services; RedisInsight is exposed separately for development convenience.
 
