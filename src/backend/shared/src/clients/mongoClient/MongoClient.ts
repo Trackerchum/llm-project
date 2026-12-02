@@ -30,22 +30,14 @@ export class MongoClient {
 	isConnected = (): boolean => this.#isConnected;
 
 	connect = async () => {
-		try {
-			await logger("MongoClient connect", () => this.Client.connect());
-			const db = this.getDatabase();
-			await logger("MongoClient ping", () => db.command({ ping: 1 }));
-		} catch (error) {
-			throw error;
-		}
+		await logger("MongoClient connect", () => this.Client.connect());
+		const db = this.getDatabase();
+		await logger("MongoClient ping", () => db.command({ ping: 1 }));
 		this.#isConnected = true;
 	};
 
 	destroy = async () => {
-		try {
-			await logger("MongoClient close", () => this.Client.close());
-		} catch (error) {
-			throw error;
-		}
+		await logger("MongoClient close", () => this.Client.close());
 		this.database = null;
 		this.#isConnected = false;
 	};

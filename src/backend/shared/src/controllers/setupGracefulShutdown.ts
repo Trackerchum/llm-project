@@ -31,7 +31,7 @@ const setupGracefulShutdown = (
 			console.error("Error during shutdown pre-close hook.", error);
 		}
 
-		httpServer.close(async () => {
+		const closeClientsAndExit = async () => {
 			const closeResults = await Promise.allSettled([
 				diClasses.redisClient.destroy(),
 				diClasses.mongoClient.destroy(),
@@ -44,6 +44,10 @@ const setupGracefulShutdown = (
 			}
 
 			process.exit(0);
+		};
+
+		httpServer.close(() => {
+			void closeClientsAndExit();
 		});
 
 		setTimeout(() => {

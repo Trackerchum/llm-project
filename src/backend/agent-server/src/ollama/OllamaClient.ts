@@ -26,10 +26,17 @@ type OllamaChatChunk = {
 	error?: string;
 };
 
-const toCause = (err: any): FailureCause => ({
-	message: String(err?.cause?.message ?? ""),
-	code: err?.cause?.code,
-});
+/** fetch rejects with a TypeError whose `cause` holds the socket error (e.g. ECONNREFUSED). */
+type ErrorLike = { message?: unknown; cause?: { message?: unknown; code?: unknown } };
+
+const asErrorLike = (err: unknown): ErrorLike => (typeof err === "object" && err !== null ? (err as ErrorLike) : {});
+
+const toMessage = (err: unknown): string => String(asErrorLike(err).message ?? err);
+
+const toCause = (err: unknown): FailureCause => {
+	const { cause } = asErrorLike(err);
+	return { message: String(cause?.message ?? ""), code: cause?.code };
+};
 
 /** Reassembles a streamed /api/chat response into the shape of a non-streamed one. */
 const readChatStream = async (
@@ -104,10 +111,10 @@ export class OllamaClient {
 
 			const payload = (await response.json()) as { response?: string };
 			return { ok: true, response: payload.response ?? "" };
-		} catch (err: any) {
+		} catch (err) {
 			return {
 				ok: false,
-				error: String(err?.message ?? err),
+				error: toMessage(err),
 				cause: toCause(err),
 			};
 		}
@@ -136,10 +143,10 @@ export class OllamaClient {
 				: [];
 
 			return { ok: true, models };
-		} catch (err: any) {
+		} catch (err) {
 			return {
 				ok: false,
-				error: String(err?.message ?? err),
+				error: toMessage(err),
 				cause: toCause(err),
 			};
 		}
@@ -183,13 +190,13 @@ export class OllamaClient {
 			}
 
 			return await readChatStream(response.body, onDelta);
-		} catch (err: any) {
+		} catch (err) {
 			// Network-level failures (e.g. ECONNREFUSED) have no HTTP status, so report a bad gateway.
 			return {
 				ok: false,
-				error: String(err?.message ?? err),
+				error: toMessage(err),
 				statusCode: 502,
-				body: String(err?.cause?.message ?? ""),
+				body: toCause(err).message,
 			};
 		}
 	};

@@ -5,7 +5,7 @@ export const saveUserChatHistory = async (mongoClient: MongoClient, userId: stri
 	const updateResult = await mongoClient.updateOne<UserChatHistoryDocument>(
 		mongoClient.getChatHistoryCollectionName(),
 		{ _id: userId, "histories.id": chatHistory.id },
-		{ $set: { "histories.$": chatHistory } as any },
+		{ $set: { "histories.$": chatHistory } },
 	);
 
 	if (updateResult.matchedCount > 0) {

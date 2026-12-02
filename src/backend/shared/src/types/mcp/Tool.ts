@@ -5,9 +5,11 @@ type Tool = {
 	method: string;
 	config: {
 		description: string;
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each tool has its own schema shape
 		inputSchema: z.ZodObject<any, any>;
 	};
-	cb: any; // TODO type for cb
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- TODO type for cb (args depend on inputSchema)
+	cb: any;
 };
 
 export { type Tool };

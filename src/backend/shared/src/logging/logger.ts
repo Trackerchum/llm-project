@@ -10,7 +10,7 @@ const formatElapsedTime = (elapsedMs: number): string => {
 
 export const logger = async <T>(
 	actionName: string,
-	fn: (...args: any[]) => Promise<T>,
+	fn: () => Promise<T>,
 	extraInfo?: Record<string, unknown>,
 ): Promise<T> => {
 	const start = performance.now();

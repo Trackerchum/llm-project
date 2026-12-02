@@ -77,7 +77,7 @@ export class UserController extends BaseController {
 					return res.status(400).send("All input is required");
 				}
 
-				let user = await this.getUser(reqUser.email);
+				const user = await this.getUser(reqUser.email);
 
 				if (user && (await bcrypt.compare(reqUser.password, user.password))) {
 					user.token = this.createUserToken(user);

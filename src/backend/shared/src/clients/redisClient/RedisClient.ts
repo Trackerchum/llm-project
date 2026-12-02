@@ -46,20 +46,13 @@ export class RedisClient {
 	}
 
 	connect = async () => {
-		try {
-			await logger("RedisClient connect", () => this.Client.connect());
-		} catch (error) {
-			throw error;
-		}
+		await logger("RedisClient connect", () => this.Client.connect());
 		this.isConnected = true;
 	};
 
 	destroy = async () => {
-		try {
-			await this.Client.destroy();
-		} catch (error) {
-			throw error;
-		}
+		// destroy() is synchronous: it closes the socket without waiting for pending replies.
+		this.Client.destroy();
 		this.isConnected = false;
 	};
 
