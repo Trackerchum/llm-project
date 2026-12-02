@@ -6,11 +6,18 @@ import { useAuth, useNotifications } from "../../globalProvider";
 import LoadingText from "../../components/loadingText";
 import { ChatHistory, Message } from "../../types/chat";
 import Sidebar from "../../components/sidebar";
-import { generateHash } from "../../helpers/generateHash";
 import { Guid } from "../../helpers/Guid";
 
 const chatClient = new ChatClient();
 const newChatText = "New Chat";
+
+type StreamingReply = {
+	/** Id of the chat the prompt was sent from ("" for a new chat). */
+	chatId: string;
+	text: string;
+	/** Set while the model is using a tool and has not started writing its answer. */
+	toolName?: string;
+};
 
 const ChatPage = () => {
 	const { user } = useAuth();
@@ -24,7 +31,14 @@ const ChatPage = () => {
 	const [chatHistories, setChatHistories] = useState<Array<ChatHistory>>([]);
 	const [stateActiveChatId, setStateActiveChatId] = useState("");
 	const [deletingChatIds, setDeletingChatIds] = useState<string[]>([]);
+	/** The assistant reply being streamed, shown under the messages of the chat it belongs to. */
+	const [streamingReply, setStreamingReply] = useState<StreamingReply | null>(null);
 	const chatContainerRef = useRef<HTMLDivElement | null>(null);
+	/** Follow new text only while the user is at the bottom, so scrolling up to read is not interrupted. */
+	const stickToBottomRef = useRef(true);
+	const submitAbortRef = useRef<AbortController | null>(null);
+
+	useEffect(() => () => submitAbortRef.current?.abort(), []);
 
 	const setActiveChatId = (chatId: string) => {
 		window.localStorage.setItem("activeChatId", chatId);
@@ -104,9 +118,12 @@ const ChatPage = () => {
 						id: chatHistory.id,
 						name: chatHistory.name,
 						messages: chatHistory.messages
+							// Text an assistant wrote alongside a tool call is not part of its answer (and is not shown
+							// while streaming either), so only show assistant messages without tool calls.
 							.filter(
 								(message) =>
-									(message.role === "assistant" && message.content) || message.role === "user",
+									(message.role === "assistant" && message.content && !message.tool_calls?.length) ||
+									message.role === "user",
 							)
 							.map((message) => ({
 								host: message.role as "user" | "assistant",
@@ -197,15 +214,29 @@ const ChatPage = () => {
 		);
 		setIsSubmittingPrompt(true);
 		setPromptText("");
+		stickToBottomRef.current = true;
+
+		const chatId = stateActiveChatId;
+		const abortController = new AbortController();
+		submitAbortRef.current = abortController;
+		setStreamingReply({ chatId, text: "" });
 
 		chatClient
-			.submitPrompt({ prompt: promptText, chatId: stateActiveChatId, model: selectedModel })
-			.then((response) => {
-				setIsSubmittingPrompt(false);
-				if (response.isError) {
+			.streamPrompt(
+				{ prompt: promptText, chatId, model: selectedModel },
+				{
+					onDelta: (content) =>
+						setStreamingReply((prev) => prev && { ...prev, text: prev.text + content, toolName: undefined }),
+					onDiscard: () => setStreamingReply((prev) => prev && { ...prev, text: "" }),
+					onToolCall: (name) => setStreamingReply((prev) => prev && { ...prev, toolName: name }),
+				},
+				{ signal: abortController.signal },
+			)
+			.then((result) => {
+				if (!result.ok) {
 					addNotification({
 						id: Guid.NewGuid(),
-						text: `Error submitting prompt: ${response.error.toString()}`,
+						text: `Error submitting prompt: ${result.error}`,
 						type: "Error",
 					});
 					return;
@@ -213,20 +244,33 @@ const ChatPage = () => {
 				setChatHistories((prev) =>
 					updateChatHistoryImmutable({
 						previousState: prev,
-						chatId: stateActiveChatId,
-						newMessage: { host: "assistant", text: response.data.response },
-						newChatId: response.data.chatId,
-						name: response.data.name,
+						chatId,
+						newMessage: { host: "assistant", text: result.data.response },
+						newChatId: result.data.chatId,
+						name: result.data.name,
 					}),
 				);
-				setActiveChatId(response.data.chatId);
+				// Follow the chat to its saved id, unless the user has moved on to another chat meanwhile.
+				if (window.localStorage.getItem("activeChatId") === chatId) {
+					setActiveChatId(result.data.chatId);
+				}
 			})
 			.catch((error) => {
+				if (abortController.signal.aborted) {
+					return;
+				}
 				addNotification({
 					id: Guid.NewGuid(),
 					text: `Error submitting prompt: ${error}`,
 					type: "Error",
 				});
+			})
+			.finally(() => {
+				if (abortController.signal.aborted) {
+					return;
+				}
+				submitAbortRef.current = null;
+				setStreamingReply(null);
 				setIsSubmittingPrompt(false);
 			});
 	};
@@ -291,14 +335,19 @@ const ChatPage = () => {
 	const activeChat = chatHistories.find((chatHistory) => chatHistory.id === stateActiveChatId);
 	const activeMessageCount = activeChat?.messages.length ?? 0;
 	const hasMessages = activeMessageCount > 0;
+	const activeStreamingReply = streamingReply?.chatId === stateActiveChatId ? streamingReply : null;
 
 	useEffect(() => {
-		if (!chatContainerRef.current) {
+		stickToBottomRef.current = true;
+	}, [stateActiveChatId]);
+
+	useEffect(() => {
+		if (!chatContainerRef.current || !stickToBottomRef.current) {
 			return;
 		}
 
 		chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-	}, [stateActiveChatId, activeMessageCount, isSubmittingPrompt]);
+	}, [stateActiveChatId, activeMessageCount, isSubmittingPrompt, activeStreamingReply?.text]);
 
 	return (
 		<Sidebar
@@ -361,20 +410,34 @@ const ChatPage = () => {
 						<>
 							<div className={hasMessages ? "chatWindow" : "chatWindow empty"}>
 								{hasMessages && (
-									<div className="chat" ref={chatContainerRef}>
+									<div
+										className="chat"
+										ref={chatContainerRef}
+										onScroll={(e) => {
+											const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+											stickToBottomRef.current = scrollHeight - scrollTop - clientHeight < 40;
+										}}
+									>
 										{activeChat?.messages.map((message, n) => (
-											<p
-												key={generateHash(activeChat.name + message.text + message.host + n)}
-												className={message.host}
-											>
+											// Messages are only ever appended, so the index is a stable key.
+											<p key={`${activeChat.id}-${n}`} className={message.host}>
 												{message.text}
 											</p>
 										))}
-										{isSubmittingPrompt && (
-											<p className="assistant loadingMessage">
-												<LoadingText text="Assistant is thinking" />
-											</p>
-										)}
+										{activeStreamingReply &&
+											(activeStreamingReply.text ? (
+												<p className="assistant streaming">{activeStreamingReply.text}</p>
+											) : (
+												<p className="assistant loadingMessage">
+													<LoadingText
+														text={
+															activeStreamingReply.toolName
+																? `Using ${activeStreamingReply.toolName}`
+																: "Assistant is thinking"
+														}
+													/>
+												</p>
+											))}
 									</div>
 								)}
 								<div className={hasMessages ? "chatInputWrapper" : "chatInputWrapper centered"}>

@@ -1,4 +1,36 @@
 import { Client } from "./Client";
+import { FetcherResponse } from "./fetcher";
+import { readServerSentEvents } from "./readServerSentEvents";
+
+type SubmitPromptPayload = { prompt: string; chatId: string; model: string };
+
+export type StreamPromptHandlers = {
+	/** More text of the answer. */
+	onDelta: (content: string) => void;
+	/** The text received so far was not the answer after all (the model is calling a tool). Throw it away. */
+	onDiscard: () => void;
+	/** The model is calling a tool. */
+	onToolCall?: (name: string) => void;
+};
+
+export type StreamPromptResult = { ok: true; data: SubmitPromptResponse } | { ok: false; error: string };
+
+/** Server errors arrive as `{ ok: false, error }` JSON; turn anything into a readable message. */
+const toErrorMessage = (error: unknown): string => {
+	if (typeof error === "string") {
+		return error;
+	}
+	if (error && typeof error === "object") {
+		const { error: message } = error as { error?: unknown };
+		if (typeof message === "string") {
+			return message;
+		}
+		if (error instanceof Error) {
+			return error.message;
+		}
+	}
+	return String(error);
+};
 
 export type ChatHistoriesResponse = {
 	ok: true;
@@ -10,6 +42,7 @@ export type ChatHistoriesResponse = {
 			role: "system" | "user" | "assistant" | "tool";
 			content: string;
 			tool_name?: string;
+			tool_calls?: unknown[];
 		}>;
 		tools?: unknown[];
 	}>;
@@ -46,8 +79,69 @@ export class ChatClient {
 		return this.chatHistoryClient.get<ChatHistoriesResponse>("/histories", options);
 	};
 
-	submitPrompt = async (payload: { prompt: string; chatId: string; model: string }, options: RequestInit = {}) => {
+	submitPrompt = async (payload: SubmitPromptPayload, options: RequestInit = {}) => {
 		return this.chatClient.post<SubmitPromptResponse>("", payload, options);
+	};
+
+	/**
+	 * Like `submitPrompt`, but the answer is streamed to `handlers` as it is generated. Resolves once the answer is
+	 * complete (and saved) or the request fails. Never rejects, except when aborted through `options.signal`.
+	 */
+	streamPrompt = async (
+		payload: SubmitPromptPayload,
+		handlers: StreamPromptHandlers,
+		options: RequestInit = {},
+	): Promise<StreamPromptResult> => {
+		let response: FetcherResponse<ReadableStream<Uint8Array> | unknown>;
+		try {
+			response = await this.chatClient.post<ReadableStream<Uint8Array> | unknown>("/stream", payload, {
+				...options,
+				headers: { ...(options.headers || {}), Accept: "text/event-stream" },
+			});
+		} catch (error) {
+			if (options.signal?.aborted) {
+				throw error;
+			}
+			return { ok: false, error: String(error) };
+		}
+
+		if (response.isError) {
+			return { ok: false, error: toErrorMessage(response.error) };
+		}
+		if (!(response.data instanceof ReadableStream)) {
+			return { ok: false, error: "The server did not stream a response." };
+		}
+
+		let result: StreamPromptResult | undefined;
+		try {
+			await readServerSentEvents(response.data, ({ event, data }) => {
+				const payload = JSON.parse(data);
+				switch (event) {
+					case "delta":
+						handlers.onDelta(payload.content);
+						break;
+					case "discard":
+						handlers.onDiscard();
+						break;
+					case "tool_call":
+						handlers.onToolCall?.(payload.name);
+						break;
+					case "done":
+						result = { ok: true, data: payload as SubmitPromptResponse };
+						break;
+					case "error":
+						result = { ok: false, error: toErrorMessage(payload) };
+						break;
+				}
+			});
+		} catch (error) {
+			if (options.signal?.aborted) {
+				throw error;
+			}
+			return { ok: false, error: `The response stream broke off: ${error}` };
+		}
+
+		return result ?? { ok: false, error: "The response stream ended before the answer was complete." };
 	};
 
 	deleteChatHistory = async (chatId: string, options: RequestInit = {}) => {
