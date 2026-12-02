@@ -58,7 +58,8 @@ const HomePage = () => {
 					</p>
 					<p>
 						Want to keep them? <Link to="/register">Sign up</Link> or <Link to="/login">log in</Link> and
-						your chats are saved to your account, ready for you on any device whenever you come back.
+						the chats you've already had here move into your account. From then on everything is saved,
+						ready for you on any device whenever you come back.
 					</p>
 				</div>
 			)}

@@ -454,8 +454,8 @@ const ChatPage = () => {
 							{isAnonymous && (
 								<p className="anonymousNotice" role="note">
 									You're chatting without an account, so these chats are only kept for a while on this
-									browser. <a href="/register">Sign up</a> or <a href="/login">log in</a> to save your
-									chats to your account.
+									browser. <a href="/register">Sign up</a> or <a href="/login">log in</a> to keep
+									them: they'll move into your account and be saved there.
 								</p>
 							)}
 							<div className={hasMessages ? "chatWindow" : "chatWindow empty"}>
