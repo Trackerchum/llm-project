@@ -11,7 +11,8 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"test": "jest",
 		"test:watch": "jest --watch",
-		"prettier:write": "npx prettier . --write"
+		"prettier:write": "npx prettier . --write",
+		"prettier:check": "npx prettier . --check"
 	},
 	"dependencies": {
 		"dotenv": "^17.2.3",

@@ -10,7 +10,9 @@
 		"build": "tsup",
 		"test": "jest",
 		"test:watch": "jest --watch",
-		"prettier:write": "npx prettier . --write"
+		"prettier:write": "npx prettier . --write",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"prettier:check": "npx prettier . --check"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.26.0",

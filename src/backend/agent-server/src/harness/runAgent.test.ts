@@ -210,15 +210,17 @@ describe("runAgent", () => {
 		/** Each reply's content is streamed word by word through onDelta, like the real client does. */
 		const makeStreamingOllama = (...replies: ModelMessage[]) => {
 			const queue = [...replies];
-			const chat = jest.fn(async (_chat: unknown, _model: string, options?: { onDelta?: (s: string) => void }) => {
-				const reply = queue.shift()!;
-				for (const piece of (reply.content ?? "").split(/(?<= )/)) {
-					if (piece) {
-						options?.onDelta?.(piece);
+			const chat = jest.fn(
+				async (_chat: unknown, _model: string, options?: { onDelta?: (s: string) => void }) => {
+					const reply = queue.shift()!;
+					for (const piece of (reply.content ?? "").split(/(?<= )/)) {
+						if (piece) {
+							options?.onDelta?.(piece);
+						}
 					}
-				}
-				return assistant(reply);
-			});
+					return assistant(reply);
+				},
+			);
 			return { chat };
 		};
 

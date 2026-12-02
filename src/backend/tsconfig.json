@@ -18,9 +18,6 @@
         "strictNullChecks": false,
         "removeComments": true,
         "skipLibCheck": true,
-        "typeRoots": [
-            "node_modules/@types"
-        ],
         "types": [
             "node",
             "jest"

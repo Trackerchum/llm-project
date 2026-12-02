@@ -53,7 +53,12 @@ describe("OllamaClient", () => {
 		const lines = [
 			{ model: "m", created_at: "t0", message: { role: "assistant", content: "Hel" }, done: false },
 			{ model: "m", created_at: "t1", message: { role: "assistant", content: "lo" }, done: false },
-			{ model: "m", created_at: "t2", message: { role: "assistant", content: "", tool_calls: [toolCall] }, done: false },
+			{
+				model: "m",
+				created_at: "t2",
+				message: { role: "assistant", content: "", tool_calls: [toolCall] },
+				done: false,
+			},
 			{ model: "m", created_at: "t3", message: { role: "assistant", content: "" }, done: true },
 		];
 		// Split mid-line to check that lines are reassembled across chunks.

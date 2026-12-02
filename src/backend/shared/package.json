@@ -6,10 +6,11 @@
 		"server:watch": "tsup --env.NODE_ENV dev",
 		"server:run": "nodemon build/server.js --legacy-watch",
 		"start": "concurrently -n BUILD,SERVER -c magenta,cyan \"npm run server:watch\" \"npm run server:run\"",
-		"build": "tsup",
 		"test": "jest",
 		"test:watch": "jest --watch",
-		"prettier:write": "npx prettier . --write"
+		"prettier:write": "npx prettier . --write",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"prettier:check": "npx prettier . --check"
 	},
 	"dependencies": {
 		"dotenv": "^17.2.3",

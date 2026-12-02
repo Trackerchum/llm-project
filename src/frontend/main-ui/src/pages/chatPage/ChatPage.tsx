@@ -233,7 +233,9 @@ const ChatPage = () => {
 				{ prompt: promptText, chatId, model: selectedModel },
 				{
 					onDelta: (content) =>
-						setStreamingReply((prev) => prev && { ...prev, text: prev.text + content, toolName: undefined }),
+						setStreamingReply(
+							(prev) => prev && { ...prev, text: prev.text + content, toolName: undefined },
+						),
 					onDiscard: () => setStreamingReply((prev) => prev && { ...prev, text: "" }),
 					onToolCall: (name) => setStreamingReply((prev) => prev && { ...prev, toolName: name }),
 				},
