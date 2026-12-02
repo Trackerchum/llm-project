@@ -48,6 +48,52 @@ describe("OllamaClient", () => {
 		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ model: "m", stream: false });
 	});
 
+	it("streams chat replies when given onDelta, and reassembles them", async () => {
+		const toolCall = { id: "1", function: { name: "getDate", arguments: {} } };
+		const lines = [
+			{ model: "m", created_at: "t0", message: { role: "assistant", content: "Hel" }, done: false },
+			{ model: "m", created_at: "t1", message: { role: "assistant", content: "lo" }, done: false },
+			{ model: "m", created_at: "t2", message: { role: "assistant", content: "", tool_calls: [toolCall] }, done: false },
+			{ model: "m", created_at: "t3", message: { role: "assistant", content: "" }, done: true },
+		];
+		// Split mid-line to check that lines are reassembled across chunks.
+		const text = lines.map((line) => JSON.stringify(line)).join("\n") + "\n";
+		const encoded = new TextEncoder().encode(text);
+		const body = new ReadableStream({
+			start(controller) {
+				controller.enqueue(encoded.slice(0, 30));
+				controller.enqueue(encoded.slice(30));
+				controller.close();
+			},
+		});
+		fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+		const onDelta = jest.fn();
+
+		const result = await client.chat({ messages: [{ role: "user", content: "hi" }] }, "m", { onDelta });
+
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ stream: true });
+		expect(onDelta.mock.calls).toEqual([["Hel"], ["lo"]]);
+		expect(result).toEqual({
+			ok: true,
+			response: {
+				model: "m",
+				created_at: "t0",
+				message: { role: "assistant", content: "Hello", tool_calls: [toolCall] },
+			},
+		});
+	});
+
+	it("reports an error line in a streamed chat as a failure", async () => {
+		fetchMock.mockResolvedValue(new Response('{"error":"model crashed"}\n', { status: 200 }));
+
+		await expect(client.chat({ messages: [] }, "m", { onDelta: jest.fn() })).resolves.toEqual({
+			ok: false,
+			error: "ollama_error",
+			statusCode: 502,
+			body: "model crashed",
+		});
+	});
+
 	it("maps network failures in chat to a numeric 502", async () => {
 		const err = Object.assign(new Error("fetch failed"), { cause: { code: "ECONNREFUSED", message: "refused" } });
 		fetchMock.mockRejectedValue(err);

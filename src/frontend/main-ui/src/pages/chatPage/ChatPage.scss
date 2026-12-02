@@ -64,6 +64,22 @@
 	.chatInputWrapper {
 		width: 100%;
 
+		.promptStopButton {
+			flex: 0 0 auto;
+			margin-left: 0.25rem;
+			padding: 0 0.75rem;
+			border: 1px solid #b4232f;
+			background: #fff2f4;
+			color: #b4232f;
+			font-family: inherit;
+			font-weight: 600;
+			cursor: pointer;
+
+			&:hover {
+				background: #ffdce0;
+			}
+		}
+
 		&.centered {
 			max-width: 720px;
 			margin: 0 auto;

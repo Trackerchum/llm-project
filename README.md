@@ -146,6 +146,7 @@ Direct ports (optional / debugging):
 | Route | Purpose |
 |---|---|
 | `POST /agent/run` | `{ model, messages, mcpServers }` → `{ response, messages }`. Runs the loop. `messages` is the full updated transcript for the caller to persist. |
+| `POST /agent/run/stream` | Same body as `/run`. Streams the run as NDJSON (see Streaming below). |
 | `POST /agent/title` | `{ model, prompt }` → `{ title }`. Short chat title; separate so the caller can run it concurrently with `/run`. |
 | `POST /agent/generate` | `{ model, prompt }` → `{ response }`. Single completion. |
 | `GET /agent/models` | `{ models }`. Models available in Ollama. |
@@ -154,6 +155,20 @@ Direct ports (optional / debugging):
 The request/response types are in `agent-server/src/contracts` (types only, no dependencies) and are imported by the server through the `@AgentContracts` path alias. That folder is the unit to turn into a package or SDK on extraction.
 
 **MCP servers.** The caller says which MCP servers the agent may use in `mcpServers: [{ name, url, headers? }]` (the server builds this in `server/src/config/mcpServers.ts`; add entries there, or load them per user, to use more servers). The agent opens a fresh MCP session per server for each run and closes it afterwards, and merges the tools. If two servers expose a tool with the same name, both are exposed as `<server name>__<tool>`. If any server is unreachable the run fails with a 502.
+
+**Streaming.** The web UI streams answers as they are generated. The browser calls `POST /api/chat/stream` (same body as `POST /api/chat`), and the server relays `POST /agent/run/stream` to it as server-sent events. Both streams carry the same events (`agent-server/src/contracts/AgentRunStream.ts`):
+
+| Event | Meaning |
+|---|---|
+| `delta` `{ content }` | More answer text; append it. |
+| `discard` | The text so far was not the answer (the model went on to call a tool); clear it. |
+| `tool_call` `{ name }` / `tool_result` `{ name, ok }` | Tool activity, for showing progress. |
+| `done` | The final result. From the agent it carries `{ response, messages }`; from the server, the same body as `POST /api/chat` (`{ response, chatId, name }`). `response` is authoritative over the deltas. |
+| `error` `{ error }` | The run failed after streaming started. The chat is not saved. |
+
+A failure before anything was streamed (unknown model, MCP server down) gets an ordinary JSON error with an HTTP status, as on the non-streaming routes. Some models write tool calls as plain JSON text, which the harness turns into real tool calls. Text that might be such a call (it starts with `{`, `[` or a JSON code fence) is held back until the reply is complete, so it never flashes up in the UI. **Cancelling.** The UI's Stop button (or Esc in the prompt box) cancels by aborting the request. When the browser disconnects at any point, the server aborts the agent run, which aborts the Ollama request, and saves nothing: neither the prompt nor the partial answer. The UI then removes the prompt from the chat and puts it back in the input. The server sends `X-Accel-Buffering: no` so NGINX does not buffer the stream.
+
+The non-streaming `POST /api/chat` and `POST /agent/run` stay for scripts and other API clients. They run the same code without the event listener.
 
 **Access control.** Besides network isolation, every `/agent` request must carry the shared secret in the `X-Agent-Token` header (`AGENT_TOKEN`, which must match in the server and agent env files). `MCP_ALLOWED_HOSTS` (optional, comma-separated `host` or `host:port`) restricts which hosts MCP server URLs may point at; set it, and validate server-side, before MCP server URLs can come from users (SSRF).
 

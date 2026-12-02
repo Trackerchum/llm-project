@@ -85,6 +85,121 @@ describe("AgentController (over HTTP)", () => {
 		expect(ollama.chat).not.toHaveBeenCalled();
 	});
 
+	it("POST /agent/run/stream streams progress as NDJSON and ends with done", async () => {
+		ollama.chat.mockImplementation(async (_chat, _model, options) => {
+			options.onDelta("Hel");
+			options.onDelta("lo!");
+			return chatResponse("Hello!");
+		});
+
+		const response = await fetch(`${baseUrl}/agent/run/stream`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+		});
+		const events = (await response.text())
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line));
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toContain("application/x-ndjson");
+		expect(events.slice(0, 2)).toEqual([
+			{ type: "delta", content: "Hel" },
+			{ type: "delta", content: "lo!" },
+		]);
+		expect(events[2]).toMatchObject({ type: "done", response: "Hello!" });
+		expect(events[2].messages.map((message: { role: string }) => message.role)).toEqual([
+			"system",
+			"user",
+			"assistant",
+		]);
+		expect(events).toHaveLength(3);
+	});
+
+	it("POST /agent/run/stream reports failures before any output as a plain JSON error", async () => {
+		ollama.chat.mockResolvedValue({ ok: false, error: "ollama_error", statusCode: 404, body: "no such model" });
+
+		const { status, body } = await post("/agent/run/stream", {
+			model: "m",
+			messages: [{ role: "user", content: "hi" }],
+		});
+
+		expect(status).toBe(404);
+		expect(body).toEqual({ ok: false, error: "ollama_error", details: { body: "no such model" } });
+	});
+
+	it("POST /agent/run/stream reports failures after output as an error event", async () => {
+		ollama.chat
+			.mockImplementationOnce(async (_chat, _model, options) => {
+				options.onDelta("Checking...");
+				return {
+					ok: true,
+					response: {
+						model: "m",
+						created_at: "",
+						message: {
+							role: "assistant",
+							content: "Checking...",
+							tool_calls: [{ id: "1", function: { name: "x", arguments: {} } }],
+						},
+					},
+				};
+			})
+			.mockResolvedValueOnce({ ok: false, error: "ollama_error", statusCode: 500, body: "crash" });
+
+		const response = await fetch(`${baseUrl}/agent/run/stream`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+		});
+		const events = (await response.text())
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line));
+
+		expect(response.status).toBe(200);
+		expect(events[events.length - 1]).toEqual({
+			type: "error",
+			statusCode: 500,
+			error: "ollama_error",
+			details: { body: "crash" },
+		});
+	});
+
+	it("POST /agent/run/stream aborts the model request when the caller disconnects", async () => {
+		let modelSignal: AbortSignal | undefined;
+		let modelAborted!: () => void;
+		const aborted = new Promise<void>((resolve) => {
+			modelAborted = resolve;
+		});
+		ollama.chat.mockImplementation(async (_chat, _model, options) => {
+			modelSignal = options.signal;
+			options.onDelta("Hel");
+			await new Promise((resolve) => options.signal.addEventListener("abort", resolve));
+			modelAborted();
+			return { ok: false, error: "aborted", statusCode: 502, body: "" };
+		});
+
+		const caller = new AbortController();
+		const response = await fetch(`${baseUrl}/agent/run/stream`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+			signal: caller.signal,
+		});
+		await response.body!.getReader().read();
+		caller.abort();
+		await aborted;
+
+		expect(modelSignal?.aborted).toBe(true);
+	});
+
+	it("POST /agent/run/stream validates the body", async () => {
+		const { status } = await post("/agent/run/stream", { model: "m", messages: [] });
+		expect(status).toBe(400);
+	});
+
 	it("POST /agent/title returns a trimmed title", async () => {
 		ollama.generate.mockResolvedValue({ ok: true, response: " Cat Facts " });
 

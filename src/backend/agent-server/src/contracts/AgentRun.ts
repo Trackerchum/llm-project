@@ -2,7 +2,7 @@ import { AgentErrorResponse } from "./AgentErrorResponse";
 import { McpServerConfig } from "./McpServerConfig";
 import { Message } from "./Message";
 
-/** POST /agent/run */
+/** POST /agent/run (and POST /agent/run/stream, see AgentRunStream) */
 type AgentRunRequest = {
 	model: string;
 	/**

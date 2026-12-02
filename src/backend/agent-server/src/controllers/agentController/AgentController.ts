@@ -1,5 +1,5 @@
 import { Express, Response } from "express";
-import { AgentErrorResponse } from "../../contracts";
+import { AgentErrorResponse, AgentRunRequest, AgentRunStreamEvent } from "../../contracts";
 import { AgentError, generateText, generateTitle, listModels, OllamaOps, runAgent, RunAgentDeps } from "../../harness";
 import { Controller } from "../Controller";
 import { validatePromptRequest } from "./validatePromptRequest";
@@ -24,17 +24,69 @@ export class AgentController extends Controller {
 		return res.status(statusCode).json(body);
 	};
 
+	/** Maps a thrown error to the status, message and details to report. */
+	private toFailure = (error: unknown): { statusCode: number; error: string; details?: unknown } => {
+		if (error instanceof AgentError) {
+			return { statusCode: error.statusCode, error: error.message, details: error.details };
+		}
+
+		console.error("Unexpected error in agent request.", error);
+		return { statusCode: 500, error: "Internal agent error." };
+	};
+
 	/** Runs `work`, sending its result as JSON or mapping failures to an error response. */
 	private respond = async (res: Response, work: () => Promise<object>) => {
 		try {
 			return res.json({ ok: true, ...(await work()) });
 		} catch (error) {
-			if (error instanceof AgentError) {
-				return this.sendError(res, error.statusCode, error.message, error.details);
-			}
+			const failure = this.toFailure(error);
+			return this.sendError(res, failure.statusCode, failure.error, failure.details);
+		}
+	};
 
-			console.error("Unexpected error in agent request.", error);
-			return this.sendError(res, 500, "Internal agent error.");
+	/**
+	 * Runs the agent, streaming its progress as NDJSON (see AgentRunStream). The response only switches to a stream
+	 * at the first event, so failures before that (bad MCP server, unknown model) still get a proper HTTP status.
+	 */
+	private respondWithStream = async (res: Response, request: AgentRunRequest): Promise<void> => {
+		const abortController = new AbortController();
+		res.on("close", () => {
+			if (!res.writableFinished) {
+				abortController.abort();
+			}
+		});
+
+		const send = (event: AgentRunStreamEvent) => {
+			if (res.destroyed) {
+				return;
+			}
+			if (!res.headersSent) {
+				res.status(200);
+				res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+				res.setHeader("Cache-Control", "no-cache");
+				res.flushHeaders();
+			}
+			res.write(`${JSON.stringify(event)}\n`);
+		};
+
+		try {
+			const { response, messages } = await runAgent(request, this.deps, {
+				onEvent: send,
+				signal: abortController.signal,
+			});
+			send({ type: "done", response, messages });
+			res.end();
+		} catch (error) {
+			if (abortController.signal.aborted) {
+				return;
+			}
+			const failure = this.toFailure(error);
+			if (!res.headersSent) {
+				this.sendError(res, failure.statusCode, failure.error, failure.details);
+				return;
+			}
+			send({ type: "error", ...failure });
+			res.end();
 		}
 	};
 
@@ -49,6 +101,15 @@ export class AgentController extends Controller {
 				const { response, messages } = await runAgent(validationResult.value, this.deps);
 				return { response, messages };
 			});
+		});
+
+		app.post(`${this.baseUrl}/run/stream`, async (req, res) => {
+			const validationResult = validateRunRequest(req.body, { allowedMcpHosts: this.deps.mcpAllowedHosts });
+			if (validationResult.ok === false) {
+				return this.sendError(res, 400, validationResult.error);
+			}
+
+			return this.respondWithStream(res, validationResult.value);
 		});
 
 		app.post(`${this.baseUrl}/title`, async (req, res) => {

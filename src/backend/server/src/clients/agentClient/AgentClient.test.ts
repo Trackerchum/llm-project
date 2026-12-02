@@ -83,6 +83,71 @@ describe("AgentClient", () => {
 		});
 	});
 
+	describe("runStream", () => {
+		const ndjsonResponse = (events: unknown[]) =>
+			new Response(events.map((event) => JSON.stringify(event)).join("\n") + "\n", {
+				headers: { "content-type": "application/x-ndjson" },
+			});
+		const request = { model: "m", messages: [{ role: "user" as const, content: "hi" }] };
+
+		it("forwards progress events and resolves with the done event", async () => {
+			fetchMock.mockResolvedValue(
+				ndjsonResponse([
+					{ type: "delta", content: "Hi" },
+					{ type: "tool_call", name: "getDate" },
+					{ type: "done", response: "Hi", messages: [] },
+				]),
+			);
+			const onEvent = jest.fn();
+
+			const result = await client.runStream(request, { onEvent });
+
+			expect(fetchMock.mock.calls[0][0]).toBe("http://agent-server:7001/agent/run/stream");
+			expect(fetchMock.mock.calls[0][1].headers["X-Agent-Token"]).toBe("agent-secret");
+			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+				{ type: "delta", content: "Hi" },
+				{ type: "tool_call", name: "getDate" },
+			]);
+			expect(result).toEqual({ ok: true, data: { ok: true, response: "Hi", messages: [] } });
+		});
+
+		it("resolves an error event as a failure with its status", async () => {
+			fetchMock.mockResolvedValue(
+				ndjsonResponse([
+					{ type: "delta", content: "Hi" },
+					{ type: "error", statusCode: 500, error: "ollama_error", details: { body: "x" } },
+				]),
+			);
+
+			await expect(client.runStream(request, { onEvent: jest.fn() })).resolves.toEqual({
+				ok: false,
+				status: 500,
+				error: "ollama_error",
+				details: { body: "x" },
+			});
+		});
+
+		it("handles a plain JSON error from before the stream started", async () => {
+			fetchMock.mockResolvedValue(jsonResponse({ ok: false, error: "MCP down" }, 502));
+
+			await expect(client.runStream(request, { onEvent: jest.fn() })).resolves.toEqual({
+				ok: false,
+				status: 502,
+				error: "MCP down",
+				details: undefined,
+			});
+		});
+
+		it("reports a stream that ends without a result as 502", async () => {
+			fetchMock.mockResolvedValue(ndjsonResponse([{ type: "delta", content: "Hi" }]));
+
+			await expect(client.runStream(request, { onEvent: jest.fn() })).resolves.toMatchObject({
+				ok: false,
+				status: 502,
+			});
+		});
+	});
+
 	it("reports unreadable and unexpected responses as 502", async () => {
 		fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 500 }));
 		await expect(client.listModels()).resolves.toMatchObject({ ok: false, status: 502 });

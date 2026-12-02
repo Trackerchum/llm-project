@@ -1,12 +1,76 @@
-import { Message } from "../contracts";
-import { OllamaChatSuccess, OllamaError, OllamaGenerateResult, OllamaListModelsResult, OllamaTool } from "./types";
+import { Message, ToolCall } from "../contracts";
+import { readNdjson } from "./readNdjson";
+import {
+	OllamaChatMessage,
+	OllamaChatSuccess,
+	OllamaError,
+	OllamaGenerateResult,
+	OllamaListModelsResult,
+	OllamaTool,
+} from "./types";
 
 type FailureCause = { message: string; code?: unknown };
+
+type OllamaChatOptions = {
+	/** Stream the reply, calling this with each piece of text as it arrives. */
+	onDelta?: (content: string) => void;
+	signal?: AbortSignal;
+};
+
+/** One line of a streamed /api/chat response. */
+type OllamaChatChunk = {
+	model?: string;
+	created_at?: string;
+	message?: OllamaChatMessage;
+	done?: boolean;
+	error?: string;
+};
 
 const toCause = (err: any): FailureCause => ({
 	message: String(err?.cause?.message ?? ""),
 	code: err?.cause?.code,
 });
+
+/** Reassembles a streamed /api/chat response into the shape of a non-streamed one. */
+const readChatStream = async (
+	body: ReadableStream<Uint8Array>,
+	onDelta: (content: string) => void,
+): Promise<OllamaChatSuccess | OllamaError> => {
+	let model = "";
+	let createdAt = "";
+	let content = "";
+	const toolCalls: ToolCall[] = [];
+	let streamError: string | undefined;
+
+	await readNdjson(body, (value) => {
+		const chunk = value as OllamaChatChunk;
+		if (chunk.error) {
+			streamError = chunk.error;
+			return;
+		}
+		model = chunk.model ?? model;
+		createdAt ||= chunk.created_at ?? "";
+		const piece = chunk.message?.content ?? "";
+		if (piece) {
+			content += piece;
+			onDelta(piece);
+		}
+		toolCalls.push(...(chunk.message?.tool_calls ?? []));
+	});
+
+	if (streamError !== undefined) {
+		return { ok: false, error: "ollama_error", statusCode: 502, body: streamError };
+	}
+
+	return {
+		ok: true,
+		response: {
+			model,
+			created_at: createdAt,
+			message: { role: "assistant", content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
+		},
+	};
+};
 
 export class OllamaClient {
 	private readonly endpoint: string;
@@ -81,19 +145,26 @@ export class OllamaClient {
 		}
 	};
 
+	/**
+	 * Asks the model for its next message. With `options.onDelta` the reply is streamed from Ollama and `onDelta` is
+	 * called with each piece of text as it arrives; the result is the same as without it.
+	 */
 	chat = async (
 		chat: { messages: Message[]; tools?: OllamaTool[] },
 		model: string,
+		options: OllamaChatOptions = {},
 	): Promise<OllamaChatSuccess | OllamaError> => {
+		const { onDelta, signal } = options;
 		try {
 			const response = await fetch(new URL("/api/chat", this.endpoint).toString(), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					model,
-					stream: this.stream,
+					stream: onDelta !== undefined,
 					...chat,
 				}),
+				signal,
 			});
 			if (!response.ok) {
 				return {
@@ -104,10 +175,14 @@ export class OllamaClient {
 				};
 			}
 
-			return {
-				ok: true,
-				response: await response.json(),
-			};
+			if (onDelta === undefined || !response.body) {
+				return {
+					ok: true,
+					response: await response.json(),
+				};
+			}
+
+			return await readChatStream(response.body, onDelta);
 		} catch (err: any) {
 			// Network-level failures (e.g. ECONNREFUSED) have no HTTP status, so report a bad gateway.
 			return {
@@ -119,3 +194,5 @@ export class OllamaClient {
 		}
 	};
 }
+
+export { type OllamaChatOptions };
