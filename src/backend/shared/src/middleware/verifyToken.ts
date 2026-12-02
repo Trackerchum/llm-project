@@ -1,9 +1,15 @@
 import * as express from "express";
 import * as jwt from "jsonwebtoken";
 
-export const verifyToken = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+/** The access token sent with a request, if any: in the body, the query string or the `x-access-token` header. */
+export const readAccessToken = (req: express.Request): string | undefined => {
 	const rawToken = req.body?.token || req.query?.token || req.headers["x-access-token"];
 	const token = Array.isArray(rawToken) ? rawToken[0] : rawToken;
+	return typeof token === "string" && token ? token : undefined;
+};
+
+export const verifyToken = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+	const token = readAccessToken(req);
 
 	if (!token) {
 		return res.status(403).send("A token is required for authentication");

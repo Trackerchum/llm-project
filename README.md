@@ -181,6 +181,8 @@ A failure before anything was streamed (unknown model, MCP server down) gets an 
 
 The non-streaming `POST /api/chat` and `POST /agent/run` stay for scripts and other API clients. They run the same code without the event listener.
 
+**Anonymous chats.** Signing in is optional for chatting. The chat routes (`/api/chat`, `/api/chat/stream`, `/api/chatHistory/*`) treat a request with an access token as the signed-in user's, whose chats are kept in MongoDB. A request without one belongs to an anonymous browser session: the server sets an HttpOnly `anonymous_session` cookie (a session cookie, so the browser drops it when it closes) and keeps that session's chats in a Redis hash that expires `ANONYMOUS_CHAT_TTL_SECONDS` (default a day) after it was last used. Anonymous chats are not carried over when the visitor signs in.
+
 **Access control.** Besides network isolation, every `/agent` request must carry the shared secret in the `X-Agent-Token` header (`AGENT_TOKEN`, which must match in the server and agent env files). `MCP_ALLOWED_HOSTS` (optional, comma-separated `host` or `host:port`) restricts which hosts MCP server URLs may point at; set it, and validate server-side, before MCP server URLs can come from users (SSRF).
 
 **Tests.** `npm test` inside `src/backend/agent-server` or `src/backend/server` runs the jest suites.

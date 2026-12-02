@@ -1,25 +1,24 @@
 import { Express } from "express";
 import { BaseController } from "@Shared/controllers/BaseController";
 import { logger } from "@Shared/logging";
-import { getUserChatHistories, deleteUserChatHistory } from "@Shared/clients/mongoClient/chatHistory";
-import { verifyToken } from "@Shared/middleware/verifyToken";
+import { createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 
 export class ChatHistoryController extends BaseController {
 	setupRoutes = (app: Express) => {
-		app.get(`${this.baseUrl}/histories`, verifyToken, async (req, res) => {
-			const authenticatedUserId = this.getAuthenticatedUserId(req, res);
-			if (!authenticatedUserId || !authenticatedUserId.trim()) {
-				return res.status(403).json({
-					ok: false,
-					error: "Authenticated user id missing from token.",
-				});
-			}
+		app.get(`${this.baseUrl}/histories`, identifyChatOwner, async (_req, res) => {
+			const owner = getChatOwner(res);
+			const chatHistoryStore = createChatHistoryStore(owner, this);
 
 			try {
-				const chatHistories = await logger("getUserChatHistories", () =>
-					getUserChatHistories(this.mongoClient, authenticatedUserId),
-				);
-				return res.json({ ok: true, userId: authenticatedUserId, chatHistories });
+				const chatHistories = await logger("getChatHistories", () => chatHistoryStore.list(), {
+					owner: owner.kind,
+				});
+				return res.json({
+					ok: true,
+					anonymous: owner.kind === "anonymous",
+					...(owner.kind === "user" ? { userId: owner.userId } : {}),
+					chatHistories,
+				});
 			} catch (error) {
 				return res.status(500).json({
 					ok: false,
@@ -28,14 +27,9 @@ export class ChatHistoryController extends BaseController {
 			}
 		});
 
-		app.delete(`${this.baseUrl}/:chatId`, verifyToken, async (req, res) => {
-			const authenticatedUserId = this.getAuthenticatedUserId(req, res);
-			if (!authenticatedUserId || !authenticatedUserId.trim()) {
-				return res.status(403).json({
-					ok: false,
-					error: "Authenticated user id missing from token.",
-				});
-			}
+		app.delete(`${this.baseUrl}/:chatId`, identifyChatOwner, async (req, res) => {
+			const owner = getChatOwner(res);
+			const chatHistoryStore = createChatHistoryStore(owner, this);
 
 			const chatId = `${req.params.chatId ?? ""}`.trim();
 			if (!chatId) {
@@ -46,9 +40,7 @@ export class ChatHistoryController extends BaseController {
 			}
 
 			try {
-				await logger("deleteUserChatHistory", () =>
-					deleteUserChatHistory(this.mongoClient, authenticatedUserId, chatId),
-				);
+				await logger("deleteChatHistory", () => chatHistoryStore.delete(chatId), { owner: owner.kind });
 				return res.json({ ok: true, chatId });
 			} catch (error) {
 				return res.status(500).json({

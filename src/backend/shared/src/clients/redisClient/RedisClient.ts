@@ -63,4 +63,30 @@ export class RedisClient {
 	get = (key: string) => {
 		return logger("RedisClient get", () => this.Client.get(key));
 	};
+
+	hashGet = (key: string, field: string): Promise<string | null> => {
+		return logger("RedisClient hGet", async () => {
+			const value = await this.Client.hGet(key, field);
+			return typeof value === "string" ? value : null;
+		});
+	};
+
+	hashGetAll = (key: string): Promise<Record<string, string>> => {
+		return logger("RedisClient hGetAll", () => this.Client.hGetAll(key));
+	};
+
+	/** Sets one field of a hash and makes the whole key expire `ttlSeconds` from now, atomically. */
+	hashSetWithExpiry = async (key: string, field: string, value: string, ttlSeconds: number) => {
+		await logger("RedisClient hSet+expire", () =>
+			this.Client.multi().hSet(key, field, value).expire(key, ttlSeconds).exec(),
+		);
+	};
+
+	hashDelete = (key: string, field: string) => {
+		return logger("RedisClient hDel", () => this.Client.hDel(key, field));
+	};
+
+	expire = (key: string, ttlSeconds: number) => {
+		return logger("RedisClient expire", () => this.Client.expire(key, ttlSeconds));
+	};
 }

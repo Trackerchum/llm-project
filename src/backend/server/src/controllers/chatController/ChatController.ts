@@ -3,9 +3,8 @@ import { Express, Request, Response } from "express";
 import type { AgentRunProgressEvent } from "@AgentContracts";
 import { BaseController } from "@Shared/controllers/BaseController";
 import { logger } from "@Shared/logging";
-import { getUserChatHistoryById, saveUserChatHistory } from "@Shared/clients/mongoClient/chatHistory";
-import { verifyToken } from "@Shared/middleware/verifyToken";
 import { AgentClient } from "../../clients/agentClient";
+import { createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 import { getMcpServers } from "../../config/mcpServers";
 import { validateChatPostBody } from "./validateChatPostBody";
 
@@ -48,8 +47,8 @@ export class ChatController extends BaseController {
 	}
 
 	setupRoutes = (app: Express) => {
-		app.post(this.baseUrl, verifyToken, (req, res) => this.handleChat(req, res, "whole"));
-		app.post(`${this.baseUrl}/stream`, verifyToken, (req, res) => this.handleChat(req, res, "stream"));
+		app.post(this.baseUrl, identifyChatOwner, (req, res) => this.handleChat(req, res, "whole"));
+		app.post(`${this.baseUrl}/stream`, identifyChatOwner, (req, res) => this.handleChat(req, res, "stream"));
 	};
 
 	private handleChat = async (req: Request, res: Response, mode: ChatMode) => {
@@ -74,13 +73,7 @@ export class ChatController extends BaseController {
 		}
 
 		const { prompt, chatId, model } = validationResult.value;
-		const authenticatedUserId = this.getAuthenticatedUserId(req, res);
-		if (!authenticatedUserId || !authenticatedUserId.trim()) {
-			return res.status(403).json({
-				ok: false,
-				error: "Authenticated user id missing from token.",
-			});
-		}
+		const chatHistoryStore = createChatHistoryStore(getChatOwner(res), this);
 
 		const availableModels = await logger("Agent list models", () => this.agentClient.listModels());
 		if (availableModels.ok === false) {
@@ -99,7 +92,7 @@ export class ChatController extends BaseController {
 			});
 		}
 
-		const activeChatHistory = await getUserChatHistoryById(this.mongoClient, authenticatedUserId, chatId);
+		const activeChatHistory = await chatHistoryStore.get(chatId);
 
 		// Name new chats concurrently with the agent run. The client never rejects, so this cannot go unhandled.
 		const chatNamePromise = activeChatHistory
@@ -158,7 +151,7 @@ export class ChatController extends BaseController {
 			messages: run.data.messages,
 		};
 
-		await saveUserChatHistory(this.mongoClient, authenticatedUserId, chatHistory);
+		await chatHistoryStore.save(chatHistory);
 
 		const result = {
 			ok: true,
