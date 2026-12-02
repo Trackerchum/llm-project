@@ -67,6 +67,25 @@ describe("validateRunRequest", () => {
 		);
 	});
 
+	it("enforces the MCP host allowlist when configured", () => {
+		const body = (url: string) => ({ ...valid, mcpServers: [{ name: "a", url }] });
+		const allowedMcpHosts = ["mcp-server:6001", "tools.internal"];
+		const check = (url: string) => validateRunRequest(body(url), { allowedMcpHosts });
+
+		expect(check("http://mcp-server:6001/mcp").ok).toBe(true);
+		expect(check("https://tools.internal/mcp").ok).toBe(true);
+		expect(check("https://tools.internal:8443/mcp").ok).toBe(true);
+
+		for (const url of ["http://mcp-server:9999/mcp", "http://169.254.169.254/latest", "http://evil.example/mcp"]) {
+			const result = check(url);
+			expect(result.ok).toBe(false);
+			expect(result.ok === false && result.error).toMatch(/not allowed/);
+		}
+
+		// No allowlist configured: any http(s) host is accepted.
+		expect(validateRunRequest(body("http://anything.example/mcp")).ok).toBe(true);
+	});
+
 	it("rejects bad MCP server configs", () => {
 		const withServers = (mcpServers: unknown) => errorOf({ ...valid, mcpServers });
 		expect(withServers("x")).toMatch(/array/);

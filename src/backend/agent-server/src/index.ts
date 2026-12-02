@@ -2,6 +2,7 @@ import express from "express";
 import * as dotenv from "dotenv";
 import { AgentController, HealthController } from "./controllers";
 import { getConfig } from "./config";
+import { requireAgentToken } from "./middleware/requireAgentToken";
 import { OllamaClient } from "./ollama";
 
 dotenv.config();
@@ -14,8 +15,11 @@ app.use(express.json({ limit: "10mb" }));
 
 const ollama = new OllamaClient(config.ollamaBaseUrl);
 
-[new HealthController("/"), new AgentController("/agent", { ollama })].forEach((controller) =>
-	controller.setupRoutes(app),
+// Health stays open (for container checks); everything under /agent needs the shared secret.
+app.use("/agent", requireAgentToken(config.authToken));
+
+[new HealthController("/"), new AgentController("/agent", { ollama, mcpAllowedHosts: config.mcpAllowedHosts })].forEach(
+	(controller) => controller.setupRoutes(app),
 );
 
 const httpServer = app.listen(config.port, () => {

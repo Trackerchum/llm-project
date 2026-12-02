@@ -22,7 +22,7 @@ const diClasses = getDIClasses({
 	},
 });
 
-const agentClient = new AgentClient(process.env.AGENT_BASE_URL);
+const agentClient = new AgentClient(process.env.AGENT_BASE_URL, process.env.AGENT_TOKEN);
 
 Promise.all([diClasses.redisClient.connect(), diClasses.mongoClient.connect()])
 	.then(() => {

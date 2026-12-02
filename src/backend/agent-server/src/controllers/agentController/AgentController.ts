@@ -5,7 +5,11 @@ import { Controller } from "../Controller";
 import { validatePromptRequest } from "./validatePromptRequest";
 import { validateRunRequest } from "./validateRunRequest";
 
-type AgentControllerDeps = RunAgentDeps & { ollama: RunAgentDeps["ollama"] & OllamaOps };
+type AgentControllerDeps = RunAgentDeps & {
+	ollama: RunAgentDeps["ollama"] & OllamaOps;
+	/** If set, MCP servers in run requests must be on one of these hosts. */
+	mcpAllowedHosts?: string[];
+};
 
 export class AgentController extends Controller {
 	private readonly deps: AgentControllerDeps;
@@ -36,7 +40,7 @@ export class AgentController extends Controller {
 
 	setupRoutes = (app: Express) => {
 		app.post(`${this.baseUrl}/run`, async (req, res) => {
-			const validationResult = validateRunRequest(req.body);
+			const validationResult = validateRunRequest(req.body, { allowedMcpHosts: this.deps.mcpAllowedHosts });
 			if (validationResult.ok === false) {
 				return this.sendError(res, 400, validationResult.error);
 			}

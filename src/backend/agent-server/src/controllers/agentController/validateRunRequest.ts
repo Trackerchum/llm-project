@@ -42,7 +42,12 @@ const validateMessage = (value: unknown, index: number): string | null => {
 	}
 };
 
-const validateMcpServers = (value: unknown): string | null => {
+type ValidateRunRequestOptions = {
+	/** If set, MCP server URLs must point at one of these hosts (`host` or `host:port`). */
+	allowedMcpHosts?: string[];
+};
+
+const validateMcpServers = (value: unknown, allowedHosts?: string[]): string | null => {
 	if (!Array.isArray(value)) {
 		return "mcpServers must be an array.";
 	}
@@ -71,6 +76,9 @@ const validateMcpServers = (value: unknown): string | null => {
 		if (url.protocol !== "http:" && url.protocol !== "https:") {
 			return `mcpServers[${index}].url must use http or https.`;
 		}
+		if (allowedHosts && !allowedHosts.includes(url.host) && !allowedHosts.includes(url.hostname)) {
+			return `mcpServers[${index}].url host "${url.host}" is not allowed.`;
+		}
 
 		if (
 			server.headers !== undefined &&
@@ -91,7 +99,10 @@ const withToolCallIds = (message: Message): Message =>
 			}
 		: message;
 
-const validateRunRequest = (body: unknown): ValidationResult<AgentRunRequest> => {
+const validateRunRequest = (
+	body: unknown,
+	options: ValidateRunRequestOptions = {},
+): ValidationResult<AgentRunRequest> => {
 	if (!isRecord(body)) {
 		return { ok: false, error: "Invalid request body." };
 	}
@@ -114,7 +125,7 @@ const validateRunRequest = (body: unknown): ValidationResult<AgentRunRequest> =>
 	}
 
 	if (mcpServers !== undefined) {
-		const error = validateMcpServers(mcpServers);
+		const error = validateMcpServers(mcpServers, options.allowedMcpHosts);
 		if (error) {
 			return { ok: false, error };
 		}
@@ -130,4 +141,4 @@ const validateRunRequest = (body: unknown): ValidationResult<AgentRunRequest> =>
 	};
 };
 
-export { validateRunRequest, type ValidationResult };
+export { validateRunRequest, type ValidationResult, type ValidateRunRequestOptions };

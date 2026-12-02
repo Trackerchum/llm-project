@@ -4,7 +4,7 @@ const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringif
 
 describe("AgentClient", () => {
 	const fetchMock = jest.fn();
-	const client = new AgentClient("http://agent-server:7001");
+	const client = new AgentClient("http://agent-server:7001", "agent-secret");
 
 	beforeEach(() => {
 		fetchMock.mockReset();
@@ -22,6 +22,19 @@ describe("AgentClient", () => {
 		expect(fetchMock.mock.calls[0][0]).toBe("http://agent-server:7001/agent/run");
 		expect(fetchMock.mock.calls[0][1].method).toBe("POST");
 		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(request);
+	});
+
+	it("sends the shared secret on every request", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ ok: true, models: [] }));
+
+		await client.listModels();
+		await client.title({ model: "m", prompt: "p" });
+
+		for (const call of fetchMock.mock.calls) {
+			expect(call[1].headers["X-Agent-Token"]).toBe("agent-secret");
+		}
+		expect(fetchMock.mock.calls[0][1].headers["Content-Type"]).toBeUndefined();
+		expect(fetchMock.mock.calls[1][1].headers["Content-Type"]).toBe("application/json");
 	});
 
 	it("gets models without a body", async () => {

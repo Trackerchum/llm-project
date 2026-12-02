@@ -17,9 +17,15 @@ type AgentCallResult<T extends AgentResponse> =
 
 export class AgentClient {
 	private readonly baseUrl: string;
+	private readonly token: string;
 
-	constructor(baseUrl: string) {
+	/**
+	 * @param baseUrl internal URL of the agent-server
+	 * @param token shared secret the agent-server requires in X-Agent-Token
+	 */
+	constructor(baseUrl: string, token: string) {
 		this.baseUrl = baseUrl;
+		this.token = token;
 	}
 
 	private request = async <T extends AgentResponse>(
@@ -31,7 +37,10 @@ export class AgentClient {
 		try {
 			response = await fetch(new URL(path, this.baseUrl).toString(), {
 				method,
-				headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+				headers: {
+					"X-Agent-Token": this.token,
+					...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+				},
 				body: body !== undefined ? JSON.stringify(body) : undefined,
 			});
 		} catch (error) {
