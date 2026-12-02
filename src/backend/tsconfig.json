@@ -1,5 +1,6 @@
 {
     "compilerOptions": {
+        "rootDir": "..",
         "module": "esnext",
         "target": "ES6",
         "lib": [
