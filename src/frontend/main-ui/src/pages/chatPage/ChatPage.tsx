@@ -19,6 +19,13 @@ type StreamingReply = {
 	toolName?: string;
 };
 
+/** The prompt currently being answered. */
+type Submission = {
+	abortController: AbortController;
+	chatId: string;
+	prompt: string;
+};
+
 const ChatPage = () => {
 	const { user } = useAuth();
 	const { addNotification } = useNotifications();
@@ -36,9 +43,9 @@ const ChatPage = () => {
 	const chatContainerRef = useRef<HTMLDivElement | null>(null);
 	/** Follow new text only while the user is at the bottom, so scrolling up to read is not interrupted. */
 	const stickToBottomRef = useRef(true);
-	const submitAbortRef = useRef<AbortController | null>(null);
+	const activeSubmissionRef = useRef<Submission | null>(null);
 
-	useEffect(() => () => submitAbortRef.current?.abort(), []);
+	useEffect(() => () => activeSubmissionRef.current?.abortController.abort(), []);
 
 	const setActiveChatId = (chatId: string) => {
 		window.localStorage.setItem("activeChatId", chatId);
@@ -218,7 +225,7 @@ const ChatPage = () => {
 
 		const chatId = stateActiveChatId;
 		const abortController = new AbortController();
-		submitAbortRef.current = abortController;
+		activeSubmissionRef.current = { abortController, chatId, prompt: promptText };
 		setStreamingReply({ chatId, text: "" });
 
 		chatClient
@@ -233,6 +240,10 @@ const ChatPage = () => {
 				{ signal: abortController.signal },
 			)
 			.then((result) => {
+				// Cancelled just as the answer completed: the cancel wins.
+				if (abortController.signal.aborted) {
+					return;
+				}
 				if (!result.ok) {
 					addNotification({
 						id: Guid.NewGuid(),
@@ -269,10 +280,41 @@ const ChatPage = () => {
 				if (abortController.signal.aborted) {
 					return;
 				}
-				submitAbortRef.current = null;
+				activeSubmissionRef.current = null;
 				setStreamingReply(null);
 				setIsSubmittingPrompt(false);
 			});
+	};
+
+	/**
+	 * Stops the answer being generated and takes the prompt back, as if it had never been sent: the server saves
+	 * nothing for a cancelled prompt, so the chat is left as it was and the prompt goes back into the input.
+	 */
+	const cancelPrompt = () => {
+		const submission = activeSubmissionRef.current;
+		if (!submission) {
+			return;
+		}
+		activeSubmissionRef.current = null;
+		submission.abortController.abort();
+
+		setChatHistories((prev) =>
+			prev.map((chatHistory) => {
+				const lastMessage = chatHistory.messages[chatHistory.messages.length - 1];
+				if (
+					chatHistory.id !== submission.chatId ||
+					lastMessage?.host !== "user" ||
+					lastMessage.text !== submission.prompt
+				) {
+					return chatHistory;
+				}
+				return { ...chatHistory, messages: chatHistory.messages.slice(0, -1) };
+			}),
+		);
+		// Don't overwrite anything typed since.
+		setPromptText((current) => current || submission.prompt);
+		setStreamingReply(null);
+		setIsSubmittingPrompt(false);
 	};
 
 	const deleteChat = (chatId: string) => {
@@ -447,26 +489,38 @@ const ChatPage = () => {
 										name="promptText"
 										value={promptText}
 										appendElement={
-											<select
-												name="selectedModel"
-												className="promptModelSelect"
-												value={selectedModel}
-												disabled={availableModels.length === 0}
-												onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-													setSelectedModel(e.target.value);
-												}}
-												aria-label="Select model"
-											>
-												{availableModels.length > 0 ? (
-													availableModels.map((model) => (
-														<option key={model} value={model}>
-															{model}
-														</option>
-													))
-												) : (
-													<option value="">No models found</option>
+											<>
+												<select
+													name="selectedModel"
+													className="promptModelSelect"
+													value={selectedModel}
+													disabled={availableModels.length === 0}
+													onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+														setSelectedModel(e.target.value);
+													}}
+													aria-label="Select model"
+												>
+													{availableModels.length > 0 ? (
+														availableModels.map((model) => (
+															<option key={model} value={model}>
+																{model}
+															</option>
+														))
+													) : (
+														<option value="">No models found</option>
+													)}
+												</select>
+												{isSubmittingPrompt && (
+													<button
+														type="button"
+														className="promptStopButton"
+														onClick={cancelPrompt}
+														title="Stop and discard this answer (Esc)"
+													>
+														Stop
+													</button>
 												)}
-											</select>
+											</>
 										}
 										onChange={(newValue: string) => {
 											setPromptText(newValue);
@@ -475,6 +529,9 @@ const ChatPage = () => {
 											if (e.key === "Enter") {
 												e.preventDefault();
 												submitPrompt();
+											} else if (e.key === "Escape" && isSubmittingPrompt) {
+												e.preventDefault();
+												cancelPrompt();
 											}
 										}}
 									/>
