@@ -1,18 +1,10 @@
 import { Express } from "express";
 import { BaseController } from "@Shared/controllers/BaseController";
-import { MCPClient } from "@Shared/clients/mcpClient";
 import { logger } from "@Shared/logging";
 import { getUserChatHistories, deleteUserChatHistory } from "@Shared/clients/mongoClient/chatHistory";
 import { verifyToken } from "@Shared/middleware/verifyToken";
 
 export class ChatHistoryController extends BaseController {
-	mcpClient: MCPClient;
-
-	constructor(baseUrl: string) {
-		super(baseUrl);
-		this.mcpClient = new MCPClient(new URL("/mcp", process.env.MCP_BASE_URL).toString());
-	}
-
 	setupRoutes = (app: Express) => {
 		app.get(`${this.baseUrl}/histories`, verifyToken, async (req, res) => {
 			const authenticatedUserId = this.getAuthenticatedUserId(req, res);
