@@ -62,6 +62,29 @@ services:
         condition: service_healthy
     networks:
       - server
+      - agent
+
+  agent-server:
+    image: ulp-agent-server
+    build:
+      context: .
+      dockerfile: src/backend/agent-server/Dockerfile.development
+    working_dir: /app/src/backend/agent-server
+    command: sh -c "mkdir -p build && touch build/server.js && npm run start"
+    # No published ports: the agent is only reachable from the server over the isolated "agent" network.
+    volumes:
+      - .:/app
+      - root_node_modules:/app/node_modules
+    environment:
+      - NODE_ENV=development
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    depends_on:
+      dependencies:
+        condition: service_completed_successfully
+    networks:
+      - agent
+      - agent-backends
 
   mcp-server:
     image: ulp-mcp-server
@@ -90,6 +113,7 @@ services:
         condition: service_completed_successfully
     networks:
       - server
+      - agent-backends
 
   identity-server:
     image: ulp-identity-server
@@ -194,6 +218,7 @@ services:
       - ollama_data:/root/.ollama
     networks:
       - server
+      - agent-backends
 
   llm-ollama-init:
     image: ollama/ollama:0.16.1
@@ -223,6 +248,10 @@ services:
 networks:
   frontend:
   server:
+  # server <-> agent-server only
+  agent:
+  # dependencies the agent-server calls out to (Ollama, MCP servers)
+  agent-backends:
 
 
 volumes:
