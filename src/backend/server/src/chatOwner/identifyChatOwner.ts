@@ -23,21 +23,33 @@ const readCookie = (req: Request, name: string): string | undefined => {
 	return undefined;
 };
 
+/** The anonymous session id in the request's cookie, if it has a well-formed one. */
+const readAnonymousSessionId = (req: Request): string | undefined => {
+	const sessionId = readCookie(req, ANONYMOUS_SESSION_COOKIE);
+	return sessionId && SESSION_ID_PATTERN.test(sessionId) ? sessionId : undefined;
+};
+
+/** Options for setting and clearing the anonymous session cookie, which must match for clearing to work. */
+export const anonymousSessionCookieOptions = (req: Request) => ({
+	httpOnly: true,
+	sameSite: "lax" as const,
+	secure: req.secure || req.headers["x-forwarded-proto"] === "https",
+	path: "/",
+});
+
 const startAnonymousSession = (req: Request, res: Response): string => {
 	const sessionId = randomBytes(32).toString("base64url");
 	// No expiry, so the browser drops it when it closes. The chats it points at expire on their own in Redis.
-	res.cookie(ANONYMOUS_SESSION_COOKIE, sessionId, {
-		httpOnly: true,
-		sameSite: "lax",
-		secure: req.secure || req.headers["x-forwarded-proto"] === "https",
-		path: "/",
-	});
+	res.cookie(ANONYMOUS_SESSION_COOKIE, sessionId, anonymousSessionCookieOptions(req));
 	return sessionId;
 };
 
 /**
  * Sets `res.locals.chatOwner`. A request with an access token must carry a valid one and is the signed-in user's.
  * A request without one belongs to the browser's anonymous session, which is started (with a cookie) if needed.
+ *
+ * A signed-in request that still carries an anonymous session cookie (the user has just signed in) also gets
+ * `res.locals.leftoverAnonymousSessionId`, for `claimAnonymousChats` to move that session's chats into the account.
  */
 export const identifyChatOwner = (req: Request, res: Response, next: NextFunction) => {
 	if (readAccessToken(req)) {
@@ -48,15 +60,12 @@ export const identifyChatOwner = (req: Request, res: Response, next: NextFunctio
 				return res.status(403).json({ ok: false, error: "Authenticated user id missing from token." });
 			}
 			res.locals.chatOwner = { kind: "user", userId } satisfies ChatOwner;
+			res.locals.leftoverAnonymousSessionId = readAnonymousSessionId(req);
 			return next();
 		});
 	}
 
-	const existingSessionId = readCookie(req, ANONYMOUS_SESSION_COOKIE);
-	const sessionId =
-		existingSessionId && SESSION_ID_PATTERN.test(existingSessionId)
-			? existingSessionId
-			: startAnonymousSession(req, res);
+	const sessionId = readAnonymousSessionId(req) ?? startAnonymousSession(req, res);
 	res.locals.chatOwner = { kind: "anonymous", sessionId } satisfies ChatOwner;
 	return next();
 };

@@ -1,11 +1,11 @@
 import { Express } from "express";
 import { BaseController } from "@Shared/controllers/BaseController";
 import { logger } from "@Shared/logging";
-import { createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
+import { claimAnonymousChats, createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 
 export class ChatHistoryController extends BaseController {
 	setupRoutes = (app: Express) => {
-		app.get(`${this.baseUrl}/histories`, identifyChatOwner, async (_req, res) => {
+		app.get(`${this.baseUrl}/histories`, identifyChatOwner, claimAnonymousChats(this), async (_req, res) => {
 			const owner = getChatOwner(res);
 			const chatHistoryStore = createChatHistoryStore(owner, this);
 
@@ -27,7 +27,7 @@ export class ChatHistoryController extends BaseController {
 			}
 		});
 
-		app.delete(`${this.baseUrl}/:chatId`, identifyChatOwner, async (req, res) => {
+		app.delete(`${this.baseUrl}/:chatId`, identifyChatOwner, claimAnonymousChats(this), async (req, res) => {
 			const owner = getChatOwner(res);
 			const chatHistoryStore = createChatHistoryStore(owner, this);
 

@@ -33,6 +33,7 @@ describe("ChatController", () => {
 	const redisClient = {
 		hashGet: jest.fn(),
 		hashGetAll: jest.fn(),
+		hashTakeAll: jest.fn(),
 		hashSetWithExpiry: jest.fn(),
 		hashDelete: jest.fn(),
 		expire: jest.fn(),
@@ -180,6 +181,59 @@ describe("ChatController", () => {
 	it("validates the body", async () => {
 		const { status } = await chat({ prompt: "", chatId: "", model: "llama" });
 		expect(status).toBe(400);
+	});
+
+	describe("signed in with an anonymous session left over from before signing in", () => {
+		const sessionId = "b".repeat(43);
+		const earlierChat = { id: "anon-chat", name: "Before sign-in", messages: [{ role: "user", content: "hi" }] };
+		const chatWithLeftoverSession = (body: Record<string, unknown>) =>
+			fetch(`${baseUrl}/chat`, {
+				method: "POST",
+				headers: { "content-type": "application/json", cookie: `anonymous_session=${sessionId}` },
+				body: JSON.stringify(body),
+			});
+
+		beforeEach(() => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "Greeting" } });
+			agentClient.run.mockResolvedValue({
+				ok: true,
+				data: { ok: true, response: "Hi there", messages: agentMessages },
+			});
+		});
+
+		it("moves the session's chats into the account before answering, and ends the session", async () => {
+			redisClient.hashTakeAll.mockResolvedValue({
+				[earlierChat.id]: JSON.stringify({ createdAt: 1, chat: earlierChat }),
+			});
+
+			const response = await chatWithLeftoverSession({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(response.status).toBe(200);
+			expect(redisClient.hashTakeAll).toHaveBeenCalledWith(`anonymous-chat-histories:${sessionId}`);
+			expect(mockSaveHistory.mock.calls[0]).toEqual([mongoClient, "user-1", earlierChat]);
+			// Then the new chat itself, also in the account.
+			expect(mockSaveHistory.mock.calls[1][1]).toBe("user-1");
+			expect(response.headers.get("set-cookie")).toMatch(/anonymous_session=;.*Expires=Thu, 01 Jan 1970/i);
+		});
+
+		it("keeps the session for a retry if the chats could not be moved, and still answers", async () => {
+			redisClient.hashTakeAll.mockResolvedValue({
+				[earlierChat.id]: JSON.stringify({ createdAt: 1, chat: earlierChat }),
+			});
+			mockSaveHistory.mockRejectedValueOnce(new Error("mongo down"));
+
+			const response = await chatWithLeftoverSession({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(response.status).toBe(200);
+			expect(redisClient.hashSetWithExpiry).toHaveBeenCalledWith(
+				`anonymous-chat-histories:${sessionId}`,
+				earlierChat.id,
+				JSON.stringify({ createdAt: 1, chat: earlierChat }),
+				24 * 60 * 60,
+			);
+			expect(response.headers.get("set-cookie")).toBeNull();
+		});
 	});
 
 	describe("without an access token", () => {

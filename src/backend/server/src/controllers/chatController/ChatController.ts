@@ -4,7 +4,7 @@ import type { AgentRunProgressEvent } from "@AgentContracts";
 import { BaseController } from "@Shared/controllers/BaseController";
 import { logger } from "@Shared/logging";
 import { AgentClient } from "../../clients/agentClient";
-import { createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
+import { claimAnonymousChats, createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 import { getMcpServers } from "../../config/mcpServers";
 import { validateChatPostBody } from "./validateChatPostBody";
 
@@ -47,8 +47,12 @@ export class ChatController extends BaseController {
 	}
 
 	setupRoutes = (app: Express) => {
-		app.post(this.baseUrl, identifyChatOwner, (req, res) => this.handleChat(req, res, "whole"));
-		app.post(`${this.baseUrl}/stream`, identifyChatOwner, (req, res) => this.handleChat(req, res, "stream"));
+		app.post(this.baseUrl, identifyChatOwner, claimAnonymousChats(this), (req, res) =>
+			this.handleChat(req, res, "whole"),
+		);
+		app.post(`${this.baseUrl}/stream`, identifyChatOwner, claimAnonymousChats(this), (req, res) =>
+			this.handleChat(req, res, "stream"),
+		);
 	};
 
 	private handleChat = async (req: Request, res: Response, mode: ChatMode) => {

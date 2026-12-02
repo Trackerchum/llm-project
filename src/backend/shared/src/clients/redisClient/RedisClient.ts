@@ -75,6 +75,17 @@ export class RedisClient {
 		return logger("RedisClient hGetAll", () => this.Client.hGetAll(key));
 	};
 
+	/**
+	 * Reads a whole hash and deletes it in one transaction, so of several callers racing for the same key only one
+	 * gets its contents.
+	 */
+	hashTakeAll = (key: string): Promise<Record<string, string>> => {
+		return logger("RedisClient hGetAll+del", async () => {
+			const [fields] = await this.Client.multi().hGetAll(key).del(key).exec();
+			return (fields ?? {}) as unknown as Record<string, string>;
+		});
+	};
+
 	/** Sets one field of a hash and makes the whole key expire `ttlSeconds` from now, atomically. */
 	hashSetWithExpiry = async (key: string, field: string, value: string, ttlSeconds: number) => {
 		await logger("RedisClient hSet+expire", () =>

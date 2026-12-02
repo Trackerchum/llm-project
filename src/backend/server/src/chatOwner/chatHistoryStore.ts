@@ -40,6 +40,13 @@ const parseStoredChat = (value: string | null | undefined): StoredAnonymousChat 
 	}
 };
 
+/** Parses a session's hash, skipping unreadable entries, oldest chat first (Redis does not keep fields in order). */
+const parseStoredChats = (fields: Record<string, string>): StoredAnonymousChat[] =>
+	Object.values(fields)
+		.map(parseStoredChat)
+		.filter((entry): entry is StoredAnonymousChat => entry !== undefined)
+		.sort((a, b) => a.createdAt - b.createdAt);
+
 export const anonymousChatsKey = (sessionId: string) => `anonymous-chat-histories:${sessionId}`;
 
 /**
@@ -55,14 +62,11 @@ export const createAnonymousChatHistoryStore = (
 
 	return {
 		list: async () => {
-			const stored = Object.values(await redisClient.hashGetAll(key))
-				.map(parseStoredChat)
-				.filter((entry): entry is StoredAnonymousChat => entry !== undefined);
+			const stored = parseStoredChats(await redisClient.hashGetAll(key));
 			if (stored.length > 0) {
 				await redisClient.expire(key, ttlSeconds);
 			}
-			// Redis does not keep hash fields in order; list oldest first like the MongoDB store.
-			return stored.sort((a, b) => a.createdAt - b.createdAt).map((entry) => entry.chat);
+			return stored.map((entry) => entry.chat);
 		},
 		get: async (chatId) => parseStoredChat(await redisClient.hashGet(key, chatId))?.chat,
 		save: async (chat) => {
@@ -74,6 +78,36 @@ export const createAnonymousChatHistoryStore = (
 			await redisClient.hashDelete(key, chatId);
 		},
 	};
+};
+
+/**
+ * Moves every chat of an anonymous session into a user's account, oldest first, so they follow the user's existing
+ * chats. The session's chats are taken out of Redis atomically, so concurrent calls cannot move them twice. If saving
+ * fails, the chats not yet moved are put back so a later call can retry, and the error is rethrown.
+ *
+ * @returns how many chats were moved.
+ */
+export const moveAnonymousChatsToUser = async (
+	clients: { mongoClient: MongoClient; redisClient: RedisClient },
+	sessionId: string,
+	userId: string,
+	ttlSeconds = getAnonymousChatTtlSeconds(),
+): Promise<number> => {
+	const key = anonymousChatsKey(sessionId);
+	const stored = parseStoredChats(await clients.redisClient.hashTakeAll(key));
+	const userStore = createUserChatHistoryStore(clients.mongoClient, userId);
+
+	for (let moved = 0; moved < stored.length; moved++) {
+		try {
+			await userStore.save(stored[moved].chat);
+		} catch (error) {
+			for (const entry of stored.slice(moved)) {
+				await clients.redisClient.hashSetWithExpiry(key, entry.chat.id, JSON.stringify(entry), ttlSeconds);
+			}
+			throw error;
+		}
+	}
+	return stored.length;
 };
 
 export const createChatHistoryStore = (
