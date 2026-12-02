@@ -22,6 +22,7 @@ jest.mock("@Shared/middleware/verifyToken", () => ({
 describe("ChatController", () => {
 	const agentClient = {
 		run: jest.fn(),
+		runStream: jest.fn(),
 		title: jest.fn(),
 		generate: jest.fn(),
 		listModels: jest.fn(),
@@ -168,5 +169,90 @@ describe("ChatController", () => {
 	it("validates the body", async () => {
 		const { status } = await chat({ prompt: "", chatId: "", model: "llama" });
 		expect(status).toBe(400);
+	});
+
+	describe("POST /chat/stream", () => {
+		const chatStream = async (body: Record<string, unknown>) => {
+			const response = await fetch(`${baseUrl}/chat/stream`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(body),
+			});
+			const text = await response.text();
+			const isStream = (response.headers.get("content-type") ?? "").includes("text/event-stream");
+			const events = isStream
+				? text
+						.split("\n\n")
+						.filter(Boolean)
+						.map((block) => {
+							const [eventLine, dataLine] = block.split("\n");
+							return { event: eventLine.replace("event: ", ""), data: JSON.parse(dataLine.replace("data: ", "")) };
+						})
+				: [];
+			return { status: response.status, headers: response.headers, events, json: isStream ? undefined : JSON.parse(text) };
+		};
+
+		it("streams the agent's progress as server-sent events, then saves and sends done", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "Greeting" } });
+			agentClient.runStream.mockImplementation(async (_request, { onEvent }) => {
+				onEvent({ type: "delta", content: "Hi " });
+				onEvent({ type: "discard" });
+				onEvent({ type: "delta", content: "Hi there" });
+				return { ok: true, data: { ok: true, response: "Hi there", messages: agentMessages } };
+			});
+
+			const { status, headers, events } = await chatStream({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(status).toBe(200);
+			expect(headers.get("x-accel-buffering")).toBe("no");
+			expect(events.map((event) => event.event)).toEqual(["delta", "discard", "delta", "done"]);
+			expect(events[0].data).toEqual({ type: "delta", content: "Hi " });
+			const done = events[3].data;
+			expect(done).toMatchObject({ ok: true, response: "Hi there", name: "Greeting" });
+			expect(agentClient.runStream.mock.calls[0][0]).toEqual({
+				model: "llama",
+				messages: [{ role: "user", content: "hello" }],
+				mcpServers: [{ name: "main", url: "http://mcp-server:6001/mcp" }],
+			});
+			expect(mockSaveHistory).toHaveBeenCalledWith(mongoClient, "user-1", {
+				id: done.chatId,
+				name: "Greeting",
+				messages: agentMessages,
+			});
+		});
+
+		it("answers with a plain JSON error if the agent fails before streaming anything", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "T" } });
+			agentClient.runStream.mockResolvedValue({ ok: false, status: 502, error: "MCP server is down" });
+
+			const { status, json } = await chatStream({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(status).toBe(502);
+			expect(json).toEqual({ ok: false, error: "MCP server is down" });
+			expect(mockSaveHistory).not.toHaveBeenCalled();
+		});
+
+		it("ends the stream with an error event if the agent fails mid-stream, and does not persist", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "T" } });
+			agentClient.runStream.mockImplementation(async (_request, { onEvent }) => {
+				onEvent({ type: "delta", content: "Hi" });
+				return { ok: false, status: 500, error: "model crashed" };
+			});
+
+			const { status, events } = await chatStream({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(status).toBe(200);
+			expect(events.map((event) => event.event)).toEqual(["delta", "error"]);
+			expect(events[1].data).toEqual({ ok: false, error: "model crashed" });
+			expect(mockSaveHistory).not.toHaveBeenCalled();
+		});
+
+		it("validates the body like POST /chat", async () => {
+			const { status } = await chatStream({ prompt: "", chatId: "", model: "llama" });
+			expect(status).toBe(400);
+		});
 	});
 });
