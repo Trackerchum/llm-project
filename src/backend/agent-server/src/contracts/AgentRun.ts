@@ -1,0 +1,36 @@
+import { McpServerConfig } from "./McpServerConfig";
+import { Message } from "./Message";
+
+/** POST /agent/run */
+type AgentRunRequest = {
+	model: string;
+	/**
+	 * The conversation so far, ending with the user message to answer. If it does not start with a system message
+	 * the agent prepends its own system prompt.
+	 */
+	messages: Message[];
+	/** MCP servers whose tools the model may call. Omit or leave empty to run without tools. */
+	mcpServers?: McpServerConfig[];
+};
+
+type AgentRunSuccess = {
+	ok: true;
+	/** The final assistant answer. */
+	response: string;
+	/**
+	 * The full updated transcript: the request messages (plus the system prompt if the agent added it) followed by
+	 * everything the run produced (assistant tool calls, tool results, recovery prompts, the final answer).
+	 * The caller is expected to persist this.
+	 */
+	messages: Message[];
+};
+
+type AgentRunResponse = AgentRunSuccess | AgentErrorResponse;
+
+type AgentErrorResponse = {
+	ok: false;
+	error: string;
+	details?: unknown;
+};
+
+export { type AgentRunRequest, type AgentRunSuccess, type AgentRunResponse, type AgentErrorResponse };

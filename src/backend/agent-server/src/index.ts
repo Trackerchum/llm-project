@@ -1,18 +1,25 @@
 import express from "express";
 import * as dotenv from "dotenv";
-import { HealthController } from "./controllers";
+import { AgentController, HealthController } from "./controllers";
+import { getConfig } from "./config";
+import { OllamaClient } from "./ollama";
 
 dotenv.config();
 
+const config = getConfig();
+
 const app = express();
-app.use(express.json({ limit: "1mb" }));
+// Chat histories (including tool output) can be large.
+app.use(express.json({ limit: "10mb" }));
 
-const port = parseInt(process.env.API_PORT, 10);
+const ollama = new OllamaClient(config.ollamaBaseUrl);
 
-[new HealthController("/")].forEach((controller) => controller.setupRoutes(app));
+[new HealthController("/"), new AgentController("/agent", { ollama })].forEach((controller) =>
+	controller.setupRoutes(app),
+);
 
-const httpServer = app.listen(port, () => {
-	console.log(`agent-server listening on port ${port}`);
+const httpServer = app.listen(config.port, () => {
+	console.log(`agent-server listening on port ${config.port}`);
 });
 
 const shutdown = (signal: NodeJS.Signals) => {

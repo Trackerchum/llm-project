@@ -185,6 +185,18 @@ export class MCPClient {
 		}
 	}
 
+	/** Best-effort termination of the MCP session (DELETE per the streamable HTTP spec). Never throws. */
+	async closeSession(sessionId: string): Promise<void> {
+		try {
+			await fetch(this.baseUrl, {
+				method: "DELETE",
+				headers: this.createHeaders(sessionId),
+			});
+		} catch {
+			// The session will be reaped by the MCP server eventually; nothing useful to do here.
+		}
+	}
+
 	async toolsList(
 		sessionId: string,
 		params: Record<string, unknown> = {},

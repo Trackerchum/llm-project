@@ -1,0 +1,123 @@
+import { AgentRunRequest, McpServerConfig, Message, ToolCall } from "../../contracts";
+
+type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	!!value && typeof value === "object" && !Array.isArray(value);
+
+const isToolCall = (value: unknown): value is ToolCall =>
+	isRecord(value) &&
+	typeof value.id === "string" &&
+	isRecord(value.function) &&
+	typeof value.function.name === "string" &&
+	isRecord(value.function.arguments);
+
+const validateMessage = (value: unknown, index: number): string | null => {
+	if (!isRecord(value)) {
+		return `messages[${index}] must be an object.`;
+	}
+
+	if (typeof value.content !== "string") {
+		return `messages[${index}].content must be a string.`;
+	}
+
+	switch (value.role) {
+		case "system":
+		case "user":
+			return null;
+		case "assistant":
+			if (
+				value.tool_calls !== undefined &&
+				(!Array.isArray(value.tool_calls) || !value.tool_calls.every(isToolCall))
+			) {
+				return `messages[${index}].tool_calls is invalid.`;
+			}
+			return null;
+		case "tool":
+			return typeof value.tool_name === "string" ? null : `messages[${index}].tool_name must be a string.`;
+		default:
+			return `messages[${index}].role must be one of system, user, assistant, tool.`;
+	}
+};
+
+const validateMcpServers = (value: unknown): string | null => {
+	if (!Array.isArray(value)) {
+		return "mcpServers must be an array.";
+	}
+
+	const names = new Set<string>();
+	for (const [index, server] of value.entries()) {
+		if (!isRecord(server)) {
+			return `mcpServers[${index}] must be an object.`;
+		}
+
+		if (typeof server.name !== "string" || !server.name.trim()) {
+			return `mcpServers[${index}].name must be a non-empty string.`;
+		}
+
+		if (names.has(server.name)) {
+			return `mcpServers[${index}].name "${server.name}" is duplicated.`;
+		}
+		names.add(server.name);
+
+		let url: URL;
+		try {
+			url = new URL(String(server.url));
+		} catch {
+			return `mcpServers[${index}].url must be a valid URL.`;
+		}
+		if (url.protocol !== "http:" && url.protocol !== "https:") {
+			return `mcpServers[${index}].url must use http or https.`;
+		}
+
+		if (
+			server.headers !== undefined &&
+			(!isRecord(server.headers) || !Object.values(server.headers).every((header) => typeof header === "string"))
+		) {
+			return `mcpServers[${index}].headers must be an object of strings.`;
+		}
+	}
+
+	return null;
+};
+
+const validateRunRequest = (body: unknown): ValidationResult<AgentRunRequest> => {
+	if (!isRecord(body)) {
+		return { ok: false, error: "Invalid request body." };
+	}
+
+	const { model, messages, mcpServers } = body;
+
+	if (typeof model !== "string" || !model.trim()) {
+		return { ok: false, error: "Error, model must be a non-empty string." };
+	}
+
+	if (!Array.isArray(messages) || messages.length === 0) {
+		return { ok: false, error: "Error, messages must be a non-empty array." };
+	}
+
+	for (const [index, message] of messages.entries()) {
+		const error = validateMessage(message, index);
+		if (error) {
+			return { ok: false, error };
+		}
+	}
+
+	if (mcpServers !== undefined) {
+		const error = validateMcpServers(mcpServers);
+		if (error) {
+			return { ok: false, error };
+		}
+	}
+
+	return {
+		ok: true,
+		value: {
+			model: model.trim(),
+			messages: messages as Message[],
+			mcpServers: mcpServers as McpServerConfig[] | undefined,
+		},
+	};
+};
+
+export { validateRunRequest, type ValidationResult };

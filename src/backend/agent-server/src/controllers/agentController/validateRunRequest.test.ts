@@ -1,0 +1,74 @@
+import { validateRunRequest } from "./validateRunRequest";
+
+const valid = { model: " llama ", messages: [{ role: "user", content: "hi" }] };
+
+const errorOf = (body: unknown) => {
+	const result = validateRunRequest(body);
+	return result.ok === false ? result.error : null;
+};
+
+describe("validateRunRequest", () => {
+	it("accepts a minimal request and trims the model", () => {
+		const result = validateRunRequest(valid);
+		expect(result).toEqual({
+			ok: true,
+			value: { model: "llama", messages: valid.messages, mcpServers: undefined },
+		});
+	});
+
+	it("accepts every message shape and MCP servers", () => {
+		const result = validateRunRequest({
+			model: "m",
+			messages: [
+				{ role: "system", content: "s" },
+				{ role: "user", content: "u" },
+				{
+					role: "assistant",
+					content: "",
+					tool_calls: [{ id: "1", function: { name: "t", arguments: {} } }],
+				},
+				{ role: "tool", content: "r", tool_name: "t" },
+			],
+			mcpServers: [
+				{ name: "a", url: "http://a/mcp", headers: { authorization: "x" } },
+				{ name: "b", url: "https://b/mcp" },
+			],
+		});
+		expect(result.ok).toBe(true);
+	});
+
+	it("rejects bad bodies and models", () => {
+		expect(errorOf(null)).toBe("Invalid request body.");
+		expect(errorOf([])).toBe("Invalid request body.");
+		expect(errorOf({ ...valid, model: " " })).toMatch(/model/);
+		expect(errorOf({ ...valid, model: 1 })).toMatch(/model/);
+	});
+
+	it("rejects bad messages", () => {
+		expect(errorOf({ ...valid, messages: [] })).toMatch(/messages/);
+		expect(errorOf({ ...valid, messages: "x" })).toMatch(/messages/);
+		expect(errorOf({ ...valid, messages: [5] })).toMatch(/messages\[0\]/);
+		expect(errorOf({ ...valid, messages: [{ role: "user" }] })).toMatch(/content/);
+		expect(errorOf({ ...valid, messages: [{ role: "bot", content: "x" }] })).toMatch(/role/);
+		expect(errorOf({ ...valid, messages: [{ role: "tool", content: "x" }] })).toMatch(/tool_name/);
+		expect(errorOf({ ...valid, messages: [{ role: "assistant", content: "x", tool_calls: [{ id: 1 }] }] })).toMatch(
+			/tool_calls/,
+		);
+	});
+
+	it("rejects bad MCP server configs", () => {
+		const withServers = (mcpServers: unknown) => errorOf({ ...valid, mcpServers });
+		expect(withServers("x")).toMatch(/array/);
+		expect(withServers([null])).toMatch(/mcpServers\[0\]/);
+		expect(withServers([{ url: "http://a" }])).toMatch(/name/);
+		expect(withServers([{ name: "a", url: "not a url" }])).toMatch(/url/);
+		expect(withServers([{ name: "a", url: "ftp://a" }])).toMatch(/http/);
+		expect(withServers([{ name: "a", url: "http://a", headers: { x: 1 } }])).toMatch(/headers/);
+		expect(
+			withServers([
+				{ name: "a", url: "http://a" },
+				{ name: "a", url: "http://b" },
+			]),
+		).toMatch(/duplicated/);
+	});
+});

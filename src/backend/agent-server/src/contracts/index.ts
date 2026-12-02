@@ -4,3 +4,5 @@ import { Message } from "./Message";
 import { ToolCall } from "./ToolCall";
 
 export { type Message, type ToolCall };
+export type { McpServerConfig } from "./McpServerConfig";
+export type { AgentRunRequest, AgentRunSuccess, AgentRunResponse, AgentErrorResponse } from "./AgentRun";
