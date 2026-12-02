@@ -4,7 +4,10 @@ import { McpToolbox } from "./mcpToolbox";
 import { runAgent } from "./runAgent";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
-type ModelMessage = { content?: string; tool_calls?: { id: string; function: { name: string; arguments: object } }[] };
+type ModelMessage = {
+	content?: string;
+	tool_calls?: { id: string; function: { name: string; arguments: Record<string, unknown> } }[];
+};
 
 const assistant = (message: ModelMessage) => ({
 	ok: true as const,
@@ -201,6 +204,123 @@ describe("runAgent", () => {
 		).rejects.toMatchObject({ name: "AgentError", statusCode: 404, details: { body: "model not found" } });
 		expect(toolbox.close).toHaveBeenCalledTimes(1);
 		expect(new AgentError(500, "x")).toBeInstanceOf(Error);
+	});
+
+	describe("with onEvent (streaming)", () => {
+		/** Each reply's content is streamed word by word through onDelta, like the real client does. */
+		const makeStreamingOllama = (...replies: ModelMessage[]) => {
+			const queue = [...replies];
+			const chat = jest.fn(async (_chat: unknown, _model: string, options?: { onDelta?: (s: string) => void }) => {
+				const reply = queue.shift()!;
+				for (const piece of (reply.content ?? "").split(/(?<= )/)) {
+					if (piece) {
+						options?.onDelta?.(piece);
+					}
+				}
+				return assistant(reply);
+			});
+			return { chat };
+		};
+
+		it("streams the answer's text as it is generated", async () => {
+			const ollama = makeStreamingOllama({ content: "It is Monday." });
+			const onEvent = jest.fn();
+
+			const result = await runAgent({ model: "m", messages: [userMessage] }, { ollama }, { onEvent });
+
+			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+				{ type: "delta", content: "It " },
+				{ type: "delta", content: "is " },
+				{ type: "delta", content: "Monday." },
+			]);
+			expect(result.response).toBe("It is Monday.");
+		});
+
+		it("reports tool calls, and retracts text the model wrote before calling a tool", async () => {
+			const ollama = makeStreamingOllama(
+				{ content: "Let me check.", tool_calls: [toolCall("getDate")] },
+				{ content: "Monday" },
+			);
+			const toolbox = makeToolbox(["getDate"]);
+			const onEvent = jest.fn();
+
+			await runAgent(
+				{ model: "m", messages: [userMessage], mcpServers },
+				{ ollama, openToolbox: async () => toolbox },
+				{ onEvent },
+			);
+
+			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+				{ type: "delta", content: "Let " },
+				{ type: "delta", content: "me " },
+				{ type: "delta", content: "check." },
+				{ type: "discard" },
+				{ type: "tool_call", name: "getDate" },
+				{ type: "tool_result", name: "getDate", ok: true },
+				{ type: "delta", content: "Monday" },
+			]);
+		});
+
+		it("never streams a pseudo tool call written as JSON", async () => {
+			const ollama = makeStreamingOllama(
+				{ content: '{"name": "getDate", "parameters": {}}' },
+				{ content: "Monday" },
+			);
+			const toolbox = makeToolbox(["getDate"]);
+			const onEvent = jest.fn();
+
+			await runAgent(
+				{ model: "m", messages: [userMessage], mcpServers },
+				{ ollama, openToolbox: async () => toolbox },
+				{ onEvent },
+			);
+
+			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+				{ type: "tool_call", name: "getDate" },
+				{ type: "tool_result", name: "getDate", ok: true },
+				{ type: "delta", content: "Monday" },
+			]);
+		});
+
+		it("streams a JSON answer once it is clear it is not a tool call", async () => {
+			const ollama = makeStreamingOllama({ content: '{"answer": 42}' });
+			const onEvent = jest.fn();
+
+			await runAgent({ model: "m", messages: [userMessage] }, { ollama }, { onEvent });
+
+			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([{ type: "delta", content: '{"answer": 42}' }]);
+		});
+
+		it("does not stream a hallucinated tool call, only the recovered answer", async () => {
+			const ollama = makeStreamingOllama({ content: '{"name": "launchRocket"}' }, { content: "I cannot." });
+			const onEvent = jest.fn();
+
+			await runAgent({ model: "m", messages: [userMessage] }, { ollama }, { onEvent });
+
+			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+				{ type: "delta", content: "I " },
+				{ type: "delta", content: "cannot." },
+			]);
+		});
+
+		it("stops when aborted, and still closes the toolbox", async () => {
+			const abortController = new AbortController();
+			const ollama = makeStreamingOllama({ tool_calls: [toolCall("slow")] }, { content: "never" });
+			const toolbox = makeToolbox(["slow"], async () => {
+				abortController.abort();
+				return { ok: true, content: "late" };
+			});
+
+			await expect(
+				runAgent(
+					{ model: "m", messages: [userMessage], mcpServers },
+					{ ollama, openToolbox: async () => toolbox },
+					{ onEvent: jest.fn(), signal: abortController.signal },
+				),
+			).rejects.toThrow();
+			expect(ollama.chat).toHaveBeenCalledTimes(1);
+			expect(toolbox.close).toHaveBeenCalledTimes(1);
+		});
 	});
 
 	it("propagates toolbox connection failures", async () => {
