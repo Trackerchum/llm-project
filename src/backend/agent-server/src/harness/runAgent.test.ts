@@ -414,8 +414,18 @@ describe("runAgent", () => {
 
 			const sourceList = "\n\nSources:\n[1] Final report - https://news.example/final";
 			expect(result.response).toBe(`Spain won [1].${sourceList}`);
-			// The transcript keeps the question as asked, not the search results.
-			expect(result.messages.slice(1)).toEqual([question, { role: "assistant", content: result.response }]);
+			// The transcript keeps the question as asked, with a record of only the cited evidence.
+			expect(result.messages.slice(1)).toEqual([
+				{
+					...question,
+					webSearch: {
+						searchedOn: expect.any(String),
+						sources: [{ id: 1, title: "Final report", url: "https://news.example/final" }],
+						passages: [{ sourceId: 1, text: "Spain beat Brazil 2-1 in the final." }],
+					},
+				},
+				{ role: "assistant", content: result.response },
+			]);
 			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
 				{ type: "web_search", queries: ["2026 world cup winner"] },
 				{
@@ -480,7 +490,7 @@ describe("runAgent", () => {
 			);
 
 			expect(ollama.requests[2].messages[1].content).toContain("Spain beat Brazil");
-			expect(result.messages[1]).toEqual(question);
+			expect(result.messages[1]).toMatchObject(question);
 			expect(result.messages.map((message) => message.role)).toEqual([
 				"system",
 				"user",
@@ -488,6 +498,35 @@ describe("runAgent", () => {
 				"tool",
 				"assistant",
 			]);
+		});
+
+		it("shows earlier questions with the evidence their answers used, and keeps the records in the transcript", async () => {
+			const record = {
+				searchedOn: "Monday, 1 December 2026",
+				sources: [{ id: 1, title: "Final report", url: "https://news.example/final" }],
+				passages: [{ sourceId: 1, text: "Spain beat Brazil 2-1 in the final." }],
+			};
+			const earlier: Message = { role: "user", content: "Who won the 2026 world cup?", webSearch: record };
+			const history: Message[] = [
+				earlier,
+				{ role: "assistant", content: "Spain [1]." },
+				{ role: "user", content: "Who scored?" },
+			];
+			const ollama = makeRecordingOllama(plan(false), assistant({ content: "I am not sure." }));
+
+			const result = await runAgent({ model: "m", messages: history }, { ollama, webRetriever: makeRetriever() });
+
+			const expectedShown = {
+				role: "user",
+				content:
+					"Who won the 2026 world cup?\n\n(Web search results the answer was based on, searched on Monday, " +
+					"1 December 2026:\n\n[1] Final report\nURL: https://news.example/final\nSpain beat Brazil 2-1 in the final.)",
+			};
+			// The planner and the answer see the same earlier messages (so they share a prompt prefix).
+			expect(ollama.requests[0].messages[1]).toEqual(expectedShown);
+			expect(ollama.requests[1].messages[1]).toEqual(expectedShown);
+			expect(ollama.requests[1].messages[3]).toEqual({ role: "user", content: "Who scored?" });
+			expect(result.messages.slice(1)).toEqual([...history, { role: "assistant", content: "I am not sure." }]);
 		});
 	});
 });

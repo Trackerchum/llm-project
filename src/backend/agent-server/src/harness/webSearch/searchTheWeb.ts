@@ -1,6 +1,6 @@
 import { AgentRunProgressEvent, Message, WebSearchMode } from "../../contracts";
 import { OllamaClient, OllamaModelOptions, OllamaTool } from "../../ollama";
-import { RetrievedContext, Source, WebRetriever } from "../../rag";
+import { RetrievedContext, WebRetriever } from "../../rag";
 import { augmentWithResults } from "./augmentWithResults";
 import { lastUserIndex, planWebSearch } from "./planWebSearch";
 
@@ -22,8 +22,10 @@ type SearchTheWebArgs = {
 type WebSearchOutcome = {
 	/** The latest user message rewritten to carry the search results, to show the model in its place. */
 	augmentedQuestion: string;
-	/** The sources in the results, for the list appended to the answer. */
-	sources: Source[];
+	/** What the search found (the sources are numbered as the model saw them). */
+	context: RetrievedContext;
+	/** The date the model was told the search ran on. */
+	searchedOn: string;
 };
 
 const formatToday = (now: Date) =>
@@ -80,7 +82,7 @@ const searchTheWeb = async ({
 		sources: context.sources.map(({ title, url }) => ({ title, url })),
 	});
 
-	return { augmentedQuestion: augmentWithResults(question, context, today), sources: context.sources };
+	return { augmentedQuestion: augmentWithResults(question, context, today), context, searchedOn: today };
 };
 
 export { searchTheWeb, formatToday, type WebSearchOutcome };

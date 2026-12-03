@@ -7,6 +7,7 @@ import { requestAssistantTurn } from "./requestAssistantTurn";
 import { ensureSystemPrompt } from "./systemPrompt";
 import { formatSourceList } from "./webSearch/citeSources";
 import { lastUserIndex } from "./webSearch/planWebSearch";
+import { recordSearch, showSearchRecords } from "./webSearch/searchRecords";
 import { searchTheWeb } from "./webSearch/searchTheWeb";
 
 /** After this many rounds of tool calls the model is told to answer with what it has and tools are withdrawn. */
@@ -57,6 +58,15 @@ const runAgent = async (
 	const toolbox = mcpServers.length ? await openToolbox(mcpServers) : emptyToolbox;
 
 	try {
+		// The question to answer, without any search record from an earlier attempt (a new one replaces it).
+		const questionIndex = lastUserIndex(messages);
+		const question = questionIndex === -1 ? undefined : messages[questionIndex].content;
+		if (question !== undefined) {
+			messages[questionIndex] = { role: "user", content: question };
+		}
+		// Earlier questions are shown to the model with the search evidence their answers were based on.
+		const hideSearchRecords = showSearchRecords(messages);
+
 		let tools = mcpToOllamaTools(toolbox.tools);
 		const webSearch = await searchTheWeb({
 			ollama,
@@ -70,20 +80,24 @@ const runAgent = async (
 			signal,
 		});
 
-		// The model sees the question with the search results; the transcript keeps the question as asked.
-		const questionIndex = lastUserIndex(messages);
-		const question = messages[questionIndex];
+		// The model sees the question with the search results in it.
 		if (webSearch) {
 			messages[questionIndex] = { role: "user", content: webSearch.augmentedQuestion };
 		}
 
 		const finish = (answer: string): AgentRunSuccess => {
-			const sourceList = webSearch ? formatSourceList(answer, webSearch.sources) : "";
+			const sourceList = webSearch ? formatSourceList(answer, webSearch.context.sources) : "";
 			if (sourceList) {
 				stream?.delta(sourceList);
 			}
 			const response = answer + sourceList;
-			messages[questionIndex] = question;
+
+			// The transcript keeps each question as it was asked, with a record of the evidence used to answer it.
+			hideSearchRecords();
+			if (question !== undefined) {
+				const record = webSearch && recordSearch(webSearch.context, answer, webSearch.searchedOn);
+				messages[questionIndex] = { role: "user", content: question, ...(record ? { webSearch: record } : {}) };
+			}
 			messages.push({ role: "assistant", content: response });
 			return { ok: true, response, messages };
 		};
