@@ -5,6 +5,9 @@ use_default_settings: true
 
 general:
   instance_name: "llm-project search"
+  # Wikipedia, Wikidata and OpenStreetMap refuse to load without a contact URL (their API policies ask for one, and
+  # SearXNG sends it in its User-Agent). Replace this placeholder with a real contact page outside local development.
+  contact_url: "https://example.com/llm-project-dev-contact"
 
 search:
   safe_search: 1

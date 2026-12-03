@@ -1,7 +1,50 @@
 import { createWebRetriever, interleave } from "./createWebRetriever";
 import { parseLiteResults } from "./search/duckDuckGo";
+import { createSearxngSearch } from "./search/searxng";
 import { withFallback } from "./search/withFallback";
 import { Embed, FetchPage, SearchProvider, SearchResult } from "./types";
+
+describe("createSearxngSearch", () => {
+	const realFetch = global.fetch;
+	afterEach(() => {
+		global.fetch = realFetch;
+	});
+
+	it("asks for JSON and keeps results with real URLs, up to the limit", async () => {
+		const fetchMock = jest.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						results: [
+							{ title: "Broken redirect", url: "http:///go/v1/abc", content: "x" },
+							{ title: "No host", url: "https://localhost/", content: "x" },
+							{ title: " Good ", url: "https://good.example/a", content: " Snippet " },
+							{ url: "https://untitled.example/" },
+							{ title: "Over the limit", url: "https://late.example/" },
+						],
+					}),
+				),
+		);
+		global.fetch = fetchMock as unknown as typeof fetch;
+
+		const results = await createSearxngSearch("http://searxng:8080").search("cats & dogs", { limit: 2 });
+
+		expect(results).toEqual([
+			{ title: "Good", url: "https://good.example/a", snippet: "Snippet" },
+			{ title: "https://untitled.example/", url: "https://untitled.example/", snippet: "" },
+		]);
+		const url = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]));
+		expect(url.origin + url.pathname).toBe("http://searxng:8080/search");
+		expect(url.searchParams.get("q")).toBe("cats & dogs");
+		expect(url.searchParams.get("format")).toBe("json");
+	});
+
+	it("throws on an error status so the fallback engine is used", async () => {
+		global.fetch = jest.fn(async () => new Response("forbidden", { status: 403 })) as unknown as typeof fetch;
+
+		await expect(createSearxngSearch("http://searxng:8080").search("q", { limit: 5 })).rejects.toThrow("HTTP 403");
+	});
+});
 
 const result = (url: string, snippet = `snippet of ${url}`): SearchResult => ({ title: `Title ${url}`, url, snippet });
 

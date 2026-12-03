@@ -88,7 +88,7 @@ const createWebRetriever = (deps: WebRetrieverDeps, options: WebRetrieverOptions
 		maxPassages = 8,
 		maxPassagesPerSource = 3,
 		charBudget = 6000,
-		maxChunksToEmbed = 48,
+		maxChunksToEmbed = 24,
 	} = options;
 
 	const search = async (queries: string[], signal?: AbortSignal): Promise<SearchResult[]> => {

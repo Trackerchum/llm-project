@@ -6,6 +6,18 @@ type SearxngResponse = {
 	results?: Array<{ title?: unknown; url?: unknown; content?: unknown }>;
 };
 
+/** Is `url` an http(s) URL whose host looks like a public domain name (has a dot), rather than garbage? */
+const hasPublicHostname = (url: string): boolean => {
+	if (!/^https?:\/\/[^/]/i.test(url)) {
+		return false;
+	}
+	try {
+		return new URL(url).hostname.includes(".");
+	} catch {
+		return false;
+	}
+};
+
 /**
  * Searches a SearXNG instance (a self-hosted metasearch engine) through its JSON API. The instance must allow the
  * `json` format (`search.formats` in its settings.yml).
@@ -30,7 +42,8 @@ const createSearxngSearch = (baseUrl: string): SearchProvider => ({
 		const payload = (await response.json()) as SearxngResponse;
 		const results: SearchResult[] = [];
 		for (const result of payload.results ?? []) {
-			if (typeof result.url !== "string" || !/^https?:\/\//i.test(result.url)) {
+			// Some engines return links without a real host (e.g. "http:///go/..." redirect paths): skip those.
+			if (typeof result.url !== "string" || !hasPublicHostname(result.url)) {
 				continue;
 			}
 			results.push({
