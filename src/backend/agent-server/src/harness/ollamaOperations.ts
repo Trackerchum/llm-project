@@ -6,8 +6,15 @@ import { AgentError } from "./AgentError";
 type OllamaOps = Pick<OllamaClient, "listModels" | "showModel" | "generate">;
 
 /**
- * The installed models and what Ollama knows about each. The extra details come from one /api/show call per model;
- * if one fails the model is still listed, just with fewer details.
+ * Whether a model can generate text, so it can be chatted with. A model whose capabilities Ollama did not report
+ * (an older Ollama, or /api/show failed) is assumed to.
+ */
+const canChat = (model: AgentModelDetails): boolean =>
+	model.capabilities === undefined || model.capabilities.includes("completion");
+
+/**
+ * The installed models that can chat, and what Ollama knows about each. The extra details come from one /api/show
+ * call per model; if one fails the model is still listed, just with fewer details.
  */
 const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
 	const result = await logger("Ollama list models", () => ollama.listModels());
@@ -15,7 +22,7 @@ const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
 		throw new AgentError(result.status ?? 502, result.error, { body: result.body, cause: result.cause });
 	}
 
-	return Promise.all(
+	const models = await Promise.all(
 		result.models.map(async (model): Promise<AgentModelDetails> => {
 			const shown = await ollama.showModel(model.name);
 			if (shown.ok === false) {
@@ -25,6 +32,7 @@ const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
 			return { ...model, ...shown.info };
 		}),
 	);
+	return models.filter(canChat);
 };
 
 const generateText = async (ollama: OllamaOps, model: string, prompt: string): Promise<string> => {

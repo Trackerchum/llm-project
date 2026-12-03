@@ -24,6 +24,29 @@ describe("ollamaOperations", () => {
 		warn.mockRestore();
 	});
 
+	it("leaves out models that can't chat, such as embedding models", async () => {
+		const capabilities: Record<string, string[] | undefined> = {
+			embedder: ["embedding"],
+			chatter: ["completion", "tools"],
+			old: undefined,
+		};
+		const ollama = {
+			listModels: jest.fn(async () => ({
+				ok: true as const,
+				models: Object.keys(capabilities).map((name) => ({ name })),
+			})),
+			showModel: jest.fn(async (name: string) => ({
+				ok: true as const,
+				info: { capabilities: capabilities[name] },
+			})),
+			generate: jest.fn(),
+		};
+
+		const models = await listModels(ollama);
+
+		expect(models.map((model) => model.name)).toEqual(["chatter", "old"]);
+	});
+
 	it("maps Ollama failures to AgentErrors, defaulting to 502", async () => {
 		const failing = {
 			listModels: jest.fn(async () => ({ ok: false as const, error: "ollama_error", status: 500, body: "x" })),
