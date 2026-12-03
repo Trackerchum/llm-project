@@ -11,8 +11,10 @@ jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
 	saveUserChatHistory: (...args: unknown[]) => mockSaveHistory(...args),
 }));
 
-// Authentication is covered elsewhere; here the token check just identifies user "user-1".
+// Authentication is covered elsewhere; here any request is signed in as user "user-1", unless a test signs out.
+let mockSignedIn = true;
 jest.mock("@Shared/middleware/verifyToken", () => ({
+	readAccessToken: () => (mockSignedIn ? "token" : undefined),
 	verifyToken: (_req: unknown, res: { locals: Record<string, unknown> }, next: () => void) => {
 		res.locals.user = { id: "user-1" };
 		next();
@@ -28,6 +30,14 @@ describe("ChatController", () => {
 		listModels: jest.fn(),
 	};
 	const mongoClient = {} as never;
+	const redisClient = {
+		hashGet: jest.fn(),
+		hashGetAll: jest.fn(),
+		hashTakeAll: jest.fn(),
+		hashSetWithExpiry: jest.fn(),
+		hashDelete: jest.fn(),
+		expire: jest.fn(),
+	};
 	let server: Server;
 	let baseUrl: string;
 
@@ -36,7 +46,7 @@ describe("ChatController", () => {
 		const app = express();
 		app.use(express.json());
 		const controller = new ChatController("/chat", agentClient as never);
-		controller.init(app, { mongoClient } as never);
+		controller.init(app, { mongoClient, redisClient } as never);
 		await new Promise<void>((resolve) => {
 			server = app.listen(0, "127.0.0.1", () => resolve());
 		});
@@ -51,6 +61,8 @@ describe("ChatController", () => {
 		Object.values(agentClient).forEach((mock) => mock.mockReset());
 		mockGetHistory.mockReset();
 		mockSaveHistory.mockReset();
+		Object.values(redisClient).forEach((mock) => mock.mockReset());
+		mockSignedIn = true;
 		agentClient.listModels.mockResolvedValue({ ok: true, data: { ok: true, models: ["llama"] } });
 	});
 
@@ -169,6 +181,117 @@ describe("ChatController", () => {
 	it("validates the body", async () => {
 		const { status } = await chat({ prompt: "", chatId: "", model: "llama" });
 		expect(status).toBe(400);
+	});
+
+	describe("signed in with an anonymous session left over from before signing in", () => {
+		const sessionId = "b".repeat(43);
+		const earlierChat = { id: "anon-chat", name: "Before sign-in", messages: [{ role: "user", content: "hi" }] };
+		const chatWithLeftoverSession = (body: Record<string, unknown>) =>
+			fetch(`${baseUrl}/chat`, {
+				method: "POST",
+				headers: { "content-type": "application/json", cookie: `anonymous_session=${sessionId}` },
+				body: JSON.stringify(body),
+			});
+
+		beforeEach(() => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "Greeting" } });
+			agentClient.run.mockResolvedValue({
+				ok: true,
+				data: { ok: true, response: "Hi there", messages: agentMessages },
+			});
+		});
+
+		it("moves the session's chats into the account before answering, and ends the session", async () => {
+			redisClient.hashTakeAll.mockResolvedValue({
+				[earlierChat.id]: JSON.stringify({ createdAt: 1, chat: earlierChat }),
+			});
+
+			const response = await chatWithLeftoverSession({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(response.status).toBe(200);
+			expect(redisClient.hashTakeAll).toHaveBeenCalledWith(`anonymous-chat-histories:${sessionId}`);
+			expect(mockSaveHistory.mock.calls[0]).toEqual([mongoClient, "user-1", earlierChat]);
+			// Then the new chat itself, also in the account.
+			expect(mockSaveHistory.mock.calls[1][1]).toBe("user-1");
+			expect(response.headers.get("set-cookie")).toMatch(/anonymous_session=;.*Expires=Thu, 01 Jan 1970/i);
+		});
+
+		it("keeps the session for a retry if the chats could not be moved, and still answers", async () => {
+			redisClient.hashTakeAll.mockResolvedValue({
+				[earlierChat.id]: JSON.stringify({ createdAt: 1, chat: earlierChat }),
+			});
+			mockSaveHistory.mockRejectedValueOnce(new Error("mongo down"));
+
+			const response = await chatWithLeftoverSession({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(response.status).toBe(200);
+			expect(redisClient.hashSetWithExpiry).toHaveBeenCalledWith(
+				`anonymous-chat-histories:${sessionId}`,
+				earlierChat.id,
+				JSON.stringify({ createdAt: 1, chat: earlierChat }),
+				24 * 60 * 60,
+			);
+			expect(response.headers.get("set-cookie")).toBeNull();
+		});
+	});
+
+	describe("without an access token", () => {
+		beforeEach(() => {
+			mockSignedIn = false;
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "Greeting" } });
+			agentClient.run.mockResolvedValue({
+				ok: true,
+				data: { ok: true, response: "Hi there", messages: agentMessages },
+			});
+		});
+
+		it("starts an anonymous session and keeps the chat in Redis, not MongoDB", async () => {
+			const response = await fetch(`${baseUrl}/chat`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ prompt: "hello", chatId: "", model: "llama" }),
+			});
+			const body = (await response.json()) as any;
+
+			expect(response.status).toBe(200);
+			const cookie = response.headers.get("set-cookie") ?? "";
+			const sessionId = /anonymous_session=([^;]+)/.exec(cookie)?.[1];
+			expect(sessionId).toMatch(/^[A-Za-z0-9_-]{43}$/);
+			expect(cookie).toMatch(/HttpOnly/i);
+			expect(cookie).toMatch(/SameSite=Lax/i);
+
+			expect(mockGetHistory).not.toHaveBeenCalled();
+			expect(mockSaveHistory).not.toHaveBeenCalled();
+			expect(redisClient.hashSetWithExpiry).toHaveBeenCalledTimes(1);
+			const [key, field, value, ttl] = redisClient.hashSetWithExpiry.mock.calls[0];
+			expect(key).toBe(`anonymous-chat-histories:${sessionId}`);
+			expect(field).toBe(body.chatId);
+			expect(JSON.parse(value).chat).toEqual({ id: body.chatId, name: "Greeting", messages: agentMessages });
+			expect(ttl).toBe(24 * 60 * 60);
+		});
+
+		it("continues the chat of an existing anonymous session without starting a new one", async () => {
+			const sessionId = "a".repeat(43);
+			const existing = { id: "chat-1", name: "Old name", messages: [{ role: "user", content: "earlier" }] };
+			redisClient.hashGet.mockResolvedValue(JSON.stringify({ createdAt: 1, chat: existing }));
+
+			const response = await fetch(`${baseUrl}/chat`, {
+				method: "POST",
+				headers: { "content-type": "application/json", cookie: `anonymous_session=${sessionId}` },
+				body: JSON.stringify({ prompt: "more", chatId: "chat-1", model: "llama" }),
+			});
+
+			expect(response.status).toBe(200);
+			expect(response.headers.get("set-cookie")).toBeNull();
+			expect(redisClient.hashGet).toHaveBeenCalledWith(`anonymous-chat-histories:${sessionId}`, "chat-1");
+			expect(agentClient.run.mock.calls[0][0].messages).toEqual([
+				...existing.messages,
+				{ role: "user", content: "more" },
+			]);
+			const [, , value] = redisClient.hashSetWithExpiry.mock.calls[0];
+			expect(JSON.parse(value)).toMatchObject({ createdAt: 1, chat: { id: "chat-1", name: "Old name" } });
+		});
 	});
 
 	describe("POST /chat/stream", () => {
