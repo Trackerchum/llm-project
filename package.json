@@ -6,7 +6,7 @@
     ],
     "scripts": {
         "setup": "node scripts/setup.mjs",
-        "dev": "docker compose -f docker-compose.development.yml up --build",
+        "dev": "node scripts/dev.mjs",
         "clean": "npm run rm:node_modules && npm run rm:builds",
         "rm:node_modules": "rm -rf node_modules src/**/node_modules src/**/**/node_modules",
         "rm:builds": "rm -rf src/**/build src/**/**/build",
