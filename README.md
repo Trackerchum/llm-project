@@ -33,7 +33,7 @@ It is safe to run again at any time, for example after pulling a change that add
 npm run dev
 ```
 
-This runs `docker compose -f docker-compose.development.yml up --build`, which:
+This runs `scripts/dev.mjs`, which starts `docker compose -f docker-compose.development.yml up --build`. If Docker can reach an NVIDIA GPU, it adds `docker-compose.gpu.yml` so Ollama runs on the GPU (see [Running the LLM on a GPU](#running-the-llm-on-a-gpu)). Compose:
 
 - builds the development images for the frontend, server, agent server, MCP server, identity server, Redis, MongoDB and NGINX;
 - runs a one-off `dependencies` container that installs the npm workspaces into a shared Docker volume (your local `node_modules` is not used by the containers);
@@ -123,10 +123,12 @@ The main directory structure is as follows:
     │           ├── default.conf
     │           └── Dockerfile.development
     ├── scripts
+    │   ├── dev.mjs
     │   └── setup.mjs
     ├── .dockerignore
     ├── .gitignore
     ├── docker-compose.development.yml
+    ├── docker-compose.gpu.yml
     ├── package-lock.json
     ├── package.json
     └── README.md
@@ -162,7 +164,7 @@ Direct ports (optional / debugging):
 | `POST /agent/run/stream` | Same body as `/run`. Streams the run as NDJSON (see Streaming below). |
 | `POST /agent/title` | `{ model, prompt }` → `{ title }`. Short chat title; separate so the caller can run it concurrently with `/run`. |
 | `POST /agent/generate` | `{ model, prompt }` → `{ response }`. Single completion. |
-| `GET /agent/models` | `{ models }`. Models available in Ollama. |
+| `GET /agent/models` | `{ models, details }`. Models available in Ollama: `models` is their names, `details` what Ollama reports about each (parameters, context length, size, quantization, capabilities such as tools or vision). Fields Ollama doesn't report are left out. |
 | `GET /health` | Liveness (no auth). |
 
 The request/response types are in `agent-server/src/contracts` (types only, no dependencies) and are imported by the server through the `@AgentContracts` path alias. That folder is the unit to turn into a package or SDK on extraction.
@@ -215,10 +217,37 @@ MongoDB defaults (development only):
 
 Ollama models are configured in `docker-compose.development.yml` under the `llm-ollama-init` service. The `OLLAMA_MODELS` environment variable controls which models are pulled on startup. It includes `nomic-embed-text`, the embedding model for web search ranking; embedding models are left out of the model list the UI offers.
 
-To add a model, append it to the space-delimited list in `OLLAMA_MODELS`, for example:
+To add a model:
 
-`OLLAMA_MODELS: "model-a model-b model-c"`
+1. Append it to the space-delimited list in `OLLAMA_MODELS`, for example `OLLAMA_MODELS: "model-a model-b model-c"`. Use the name and tag from [ollama.com/library](https://ollama.com/library), such as `qwen3:4b`.
+2. Rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls the new models. They then appear in the chat page's model list.
+3. Optionally, describe it for users. The **?** button next to the model list opens a panel describing each model. The facts in it (parameters, context window, size, quantization, what it can do) come from Ollama, so they appear for any model without changes. The "Best for" and "Keep in mind" notes can't come from Ollama, so they are written by hand in `src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts`, keyed by the exact model name and tag. A model with no entry there shows its facts with a link to its page on Ollama instead.
 
-After changing `OLLAMA_MODELS`, rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls newly added models.
+If the panel says a model can't chat (an embedding model, for example), it can't be used from the chat page.
 
 If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight and Ollama data.
+
+## Running the LLM on a GPU
+
+Ollama is much faster on a GPU. As a rough guide, `llama3.1:8b` on a 6 GB laptop RTX 3050 generates about 3x faster than on the CPU and reads prompts more than 10x faster. `npm run dev` checks on every start whether Docker can hand a container an NVIDIA GPU, by briefly starting one from the Ollama image with a GPU attached. If it can, it layers `docker-compose.gpu.yml` on top of the main compose file. If it can't, Ollama runs on the CPU as before. The first line of output says which:
+
+```text
+GPU: NVIDIA GPU found, Ollama will use it
+```
+
+What Docker needs to reach the GPU:
+
+- **Windows:** an NVIDIA GPU, a current NVIDIA driver, and Docker Desktop using the WSL 2 backend (the default). Nothing else to install.
+- **Linux:** an NVIDIA GPU and driver, plus the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) configured for Docker (`sudo nvidia-ctk runtime configure --runtime=docker`, then restart Docker).
+- **macOS:** Docker can't use Apple GPUs, so Ollama always runs on the CPU inside Docker.
+- **AMD GPUs** are not set up yet. Ollama supports them on Linux through its `-rocm` image, which would need its own override file.
+
+To override the check, use `npm run dev -- --gpu` to always use the GPU (compose fails to start if Docker can't reach one), or `npm run dev -- --no-gpu` to stay on the CPU. Any other arguments after `--` are passed to `docker compose up`. If you run compose yourself, add the file explicitly: `docker compose -f docker-compose.development.yml -f docker-compose.gpu.yml up --build`.
+
+To see where a loaded model is running, send a chat message and then run:
+
+```bash
+docker compose -f docker-compose.development.yml exec llm-ollama ollama ps
+```
+
+The `PROCESSOR` column shows `100% GPU`, a CPU/GPU split when the model is bigger than the GPU's memory, or `100% CPU`.

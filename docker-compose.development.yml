@@ -246,7 +246,9 @@ services:
     restart: "no"
     environment:
       OLLAMA_HOST: "http://llm-ollama:11434"
-      # nomic-embed-text is the embedding model the agent-server ranks web search passages with (EMBEDDING_MODEL).
+      # Describe new chat models for the chat page in src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts
+      # nomic-embed-text is the embedding model the agent-server ranks web search passages with (EMBEDDING_MODEL);
+      # embedding models are not offered on the chat page.
       OLLAMA_MODELS: "llama3.2:1b llama3.1:8b nomic-embed-text"
     volumes:
       - ollama_data:/root/.ollama

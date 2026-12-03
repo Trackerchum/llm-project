@@ -133,7 +133,10 @@ export class AgentController extends Controller {
 		});
 
 		app.get(`${this.baseUrl}/models`, async (_req, res) =>
-			this.respond(res, async () => ({ models: await listModels(this.deps.ollama) })),
+			this.respond(res, async () => {
+				const details = await listModels(this.deps.ollama);
+				return { models: details.map((model) => model.name), details };
+			}),
 		);
 	};
 }

@@ -10,5 +10,8 @@ export type {
 	OllamaModelOptions,
 	OllamaGenerateResult,
 	OllamaListModelsResult,
+	OllamaModelInfo,
+	OllamaModelSummary,
+	OllamaShowModelResult,
 	OllamaTool,
 } from "./types";

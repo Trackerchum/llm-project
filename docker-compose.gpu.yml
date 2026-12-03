@@ -1,0 +1,15 @@
+# Gives Ollama an NVIDIA GPU. Layered on top of docker-compose.development.yml:
+#
+#   docker compose -f docker-compose.development.yml -f docker-compose.gpu.yml up --build
+#
+# `npm run dev` adds this file by itself when Docker can reach an NVIDIA GPU (see scripts/dev.mjs).
+# It is kept separate because Docker refuses to start a container that asks for a GPU it can't provide.
+services:
+  llm-ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

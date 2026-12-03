@@ -21,7 +21,8 @@ export class GenerateController extends BaseController {
 					.json({ ok: false, error: response.error, details: response.details });
 			}
 
-			return res.json({ ok: true, models: response.data.models });
+			// `details` is what Ollama reports about each model (size, context length, capabilities...), for the UI.
+			return res.json({ ok: true, models: response.data.models, details: response.data.details ?? [] });
 		});
 
 		app.post(this.baseUrl, async (req, res) => {
