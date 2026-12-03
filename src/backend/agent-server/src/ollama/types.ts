@@ -31,19 +31,57 @@ type OllamaError = {
 	statusCode: number;
 };
 
-type OllamaListModelsResult =
-	| { ok: true; models: string[] }
+type OllamaFailure = {
+	ok: false;
+	error: string;
+	status?: number;
+	body?: string;
+	cause?: { message: string; code?: unknown };
+};
+
+/** One installed model, as /api/tags reports it. */
+type OllamaModelSummary = {
+	name: string;
+	sizeBytes?: number;
+	parameterSize?: string;
+	quantization?: string;
+	family?: string;
+};
+
+type OllamaListModelsResult = { ok: true; models: OllamaModelSummary[] } | OllamaFailure;
+
+/** The parts of /api/show the agent uses. */
+type OllamaModelInfo = {
+	parameterCount?: number;
+	contextLength?: number;
+	capabilities?: string[];
+};
+
+type OllamaShowModelResult = { ok: true; info: OllamaModelInfo } | OllamaFailure;
+
+type OllamaGenerateResult = { ok: true; response: string } | OllamaFailure;
+
+type OllamaEmbedResult =
+	| { ok: true; embeddings: number[][] }
 	| { ok: false; error: string; status?: number; body?: string; cause?: { message: string; code?: unknown } };
 
-type OllamaGenerateResult =
-	| { ok: true; response: string }
-	| { ok: false; error: string; status?: number; body?: string; cause?: { message: string; code?: unknown } };
+/** Model parameters passed as `options` (see Ollama's Modelfile parameters). */
+type OllamaModelOptions = {
+	/** Context window in tokens. Ollama silently drops whatever does not fit. */
+	num_ctx?: number;
+	temperature?: number;
+};
 
 export {
+	type OllamaEmbedResult,
+	type OllamaModelOptions,
 	type OllamaTool,
 	type OllamaChatMessage,
 	type OllamaChatSuccess,
 	type OllamaError,
+	type OllamaModelSummary,
 	type OllamaListModelsResult,
+	type OllamaModelInfo,
+	type OllamaShowModelResult,
 	type OllamaGenerateResult,
 };

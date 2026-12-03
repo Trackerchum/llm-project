@@ -37,7 +37,7 @@ This runs `scripts/dev.mjs`, which starts `docker compose -f docker-compose.deve
 
 - builds the development images for the frontend, server, agent server, MCP server, identity server, Redis, MongoDB and NGINX;
 - runs a one-off `dependencies` container that installs the npm workspaces into a shared Docker volume (your local `node_modules` is not used by the containers);
-- starts every service: the apps above, MongoDB, Redis, RedisInsight, NGINX and Ollama;
+- starts every service: the apps above, MongoDB, Redis, RedisInsight, NGINX, Ollama and SearXNG;
 - runs a one-off `llm-ollama-init` container that pulls the LLM models listed in `OLLAMA_MODELS`.
 
 The first run takes a few minutes while the LLM models download. Once it settles, open **http://localhost**.
@@ -50,14 +50,15 @@ This is a monorepo containing multiple frontend, backend, infrastructure project
 
 - A TypeScript/React frontend.
 - A TypeScript/Express server. It handles authentication, chat history persistence and the public API, and delegates all LLM work to the agent server.
-- A TypeScript/Express agent server. A stateless "harness" that runs the LLM + tool-calling loop (see [Agent server](#agent-server)). It has no database access and is only reachable from the server.
-- A TypeScript/Express MCP server.
+- A TypeScript/Express agent server. A stateless "harness" that runs the LLM + tool-calling loop and searches the web for context before answering (see [Agent server](#agent-server)). It has no database access and is only reachable from the server.
+- A TypeScript/Express MCP server with utility tools (date, time, hashes, GUIDs, random numbers).
 - A TypeScript/Express identity server responsible for authentication and authorization.
 - A TypeScript project with components such as base controllers and utils, shared between the backend servers (the agent server is self-contained and does not use it).
 - A Redis database.
 - A MongoDB database.
 - An NGINX reverse proxy.
 - An Ollama LLM instance with models pulled during startup.
+- A SearXNG metasearch engine the agent server searches the web through.
 - For development, a RedisInsight instance.
 
 The main directory structure is as follows:
@@ -75,7 +76,8 @@ The main directory structure is as follows:
     │   │   ├── agent-server
     │   │   │   ├── src
     │   │   │   │   ├── contracts      (public API types only, no dependencies)
-    │   │   │   │   ├── harness        (agent loop, tool-call recovery, MCP tool routing)
+    │   │   │   │   ├── harness        (agent loop, tool-call recovery, MCP tool routing, web search step)
+    │   │   │   │   ├── rag            (web retrieval: search, page fetching, text extraction, chunking, ranking)
     │   │   │   │   └── ...
     │   │   │   ├── .env
     │   │   │   ├── Dockerfile.development
@@ -135,7 +137,7 @@ Hot reload polling is enabled via `CHOKIDAR_USEPOLLING` and `WATCHPACK_POLLING`.
 
 NGINX on port 80 is the recommended entrypoint. For convenience/debugging, the frontend and APIs are also exposed directly on their own ports. Services are isolated into frontend/server networks; only NGINX bridges them. NGINX listens on port 80 and proxies requests to internal services; RedisInsight is exposed separately for development convenience.
 
-The agent server sits on its own `agent` network shared only with the server, and has no published port and no NGINX route. Ollama is only on the `agent-backends` network (shared with the agent server and the MCP server), so the agent server is the only service that can call it.
+The agent server sits on its own `agent` network shared only with the server, and has no published port and no NGINX route. Ollama is only on the `agent-backends` network (shared with the agent server, the MCP server and SearXNG), so the agent server is the only service that can call it. SearXNG is on the same network with no published port.
 
 NGINX (recommended): http://localhost
 - Frontend: http://localhost/
@@ -154,20 +156,33 @@ Direct ports (optional / debugging):
 
 ## Agent server
 
-`src/backend/agent-server` runs the LLM harness: it asks the model for a reply, executes any tool calls the model makes against MCP servers, feeds the results back, and repeats until the model answers. It is deliberately stateless and self-contained (no database, no `@Shared` imports) so it can be extracted into its own repository or service later. The server loads and saves chat history and passes everything the agent needs in each request.
+`src/backend/agent-server` runs the LLM harness: it searches the web for context when the question needs it (see Web search below), asks the model for a reply, executes any tool calls the model makes against MCP servers, feeds the results back, and repeats until the model answers. It is deliberately stateless and self-contained (no database, no `@Shared` imports) so it can be extracted into its own repository or service later. The server loads and saves chat history and passes everything the agent needs in each request.
 
 | Route | Purpose |
 |---|---|
-| `POST /agent/run` | `{ model, messages, mcpServers }` → `{ response, messages }`. Runs the loop. `messages` is the full updated transcript for the caller to persist. |
+| `POST /agent/run` | `{ model, messages, mcpServers, webSearch? }` → `{ response, messages }`. Runs the loop. `messages` is the full updated transcript for the caller to persist. |
 | `POST /agent/run/stream` | Same body as `/run`. Streams the run as NDJSON (see Streaming below). |
 | `POST /agent/title` | `{ model, prompt }` → `{ title }`. Short chat title; separate so the caller can run it concurrently with `/run`. |
 | `POST /agent/generate` | `{ model, prompt }` → `{ response }`. Single completion. |
-| `GET /agent/models` | `{ models }`. Models available in Ollama. |
+| `GET /agent/models` | `{ models, details }`. Models available in Ollama: `models` is their names, `details` what Ollama reports about each (parameters, context length, size, quantization, capabilities such as tools or vision). Fields Ollama doesn't report are left out. |
 | `GET /health` | Liveness (no auth). |
 
 The request/response types are in `agent-server/src/contracts` (types only, no dependencies) and are imported by the server through the `@AgentContracts` path alias. That folder is the unit to turn into a package or SDK on extraction.
 
 **MCP servers.** The caller says which MCP servers the agent may use in `mcpServers: [{ name, url, headers? }]` (the server builds this in `server/src/config/mcpServers.ts`; add entries there, or load them per user, to use more servers). The agent opens a fresh MCP session per server for each run and closes it afterwards, and merges the tools. If two servers expose a tool with the same name, both are exposed as `<server name>__<tool>`. If any server is unreachable the run fails with a 502.
+
+**Web search (retrieval-augmented generation).** Before the model answers, the harness itself decides whether to search the web, rather than leaving it to the model to call a search tool (small models call tools unreliably). The code is in `agent-server/src/rag` (search, fetch, extract, chunk, rank) and `agent-server/src/harness/webSearch` (when to search and how the results reach the model). For each run:
+
+1. **Plan.** One short model call, constrained by a JSON schema (Ollama structured outputs), decides from the recent conversation whether the latest message needs a web search and writes up to three standalone queries, resolving references like "their captain" to what they refer to. Greetings, maths, coding help and stable general knowledge are not searched. The call sends the conversation exactly as the answer request will (same system prompt, history, tools and context size) with only the latest message swapped for the planning instructions, so Ollama's prompt cache covers both and planning costs seconds even on a CPU. `webSearch` in the request overrides the decision: `"always"` or `"off"` (default `"auto"`).
+2. **Search.** The queries go to the SearXNG container (`search-searxng`), falling back to scraping DuckDuckGo if it fails. The top results across queries are interleaved and de-duplicated (six pages at most).
+3. **Read.** The pages are downloaded in parallel. Search results are untrusted URLs, so the fetcher only connects to public internet addresses on ports 80 and 443 (checked when it connects, so DNS rebinding cannot point it at the agent's own networks), follows at most four redirects, reads only HTML and plain text, and stops after 1.5 MB or 6 seconds. A page that cannot be read falls back to the search engine's snippet.
+4. **Extract and chunk.** Readable text is pulled out of the HTML (the `<article>`/`<main>` element if there is one, without scripts, navigation, footers or cookie banners) and split into chunks of about 700 characters along paragraph and sentence boundaries, with a one-sentence overlap.
+5. **Rank.** Chunks are scored by keyword relevance (BM25), then the best 24 (plus each page's opening) are embedded with `EMBEDDING_MODEL` (`nomic-embed-text`) and compared with the queries. Embedding takes about 0.2 s per chunk on a CPU, which is why it is limited to a shortlist. The two rankings are combined with reciprocal rank fusion. Without the embedding model, keywords alone decide.
+6. **Answer.** The best passages (up to 8, at most 3 per page, about 6,000 characters in all) go into the user's message as numbered sources, with instructions to cite them as `[n]`. After the answer the harness appends a `Sources:` list of the cited pages (or of all of them if the model cited none).
+
+In the transcript returned in `messages`, the user's message stays as they wrote it, and gets a `webSearch` record of the evidence the answer was based on: only the cited sources, with up to 600 characters of their passages (1,500 in all), so stored chats grow slowly. The server stores it like the rest of the message and the UI ignores it. In later turns the model sees each earlier message followed by its evidence, so follow-ups such as "how old is he?" stay grounded in what was found, and the planner can still decide to search again. A failed search does not fail the run; the model is told the search found nothing. While searching, the stream carries `web_search` and `web_search_result` events and the UI shows "Searching the web" and "Reading N sources".
+
+Configuration is in the agent server's `.env` (see `.env.template`): `WEB_SEARCH_PROVIDER` (`searxng`, `duckduckgo` or `off`), `SEARXNG_BASE_URL`, `EMBEDDING_MODEL` and `OLLAMA_NUM_CTX`, the context window for chat requests (8192 by default, so the results are not cut off). An `.env` created before these settings existed still works (DuckDuckGo, keyword ranking, Ollama's default context); add them from the template to get the full pipeline. SearXNG's own settings are in `src/search/searxng/settings.yml`.
 
 **Streaming.** The web UI streams answers as they are generated. The browser calls `POST /api/chat/stream` (same body as `POST /api/chat`), and the server relays `POST /agent/run/stream` to it as server-sent events. Both streams carry the same events (`agent-server/src/contracts/AgentRunStream.ts`):
 
@@ -176,6 +191,7 @@ The request/response types are in `agent-server/src/contracts` (types only, no d
 | `delta` `{ content }` | More answer text; append it. |
 | `discard` | The text so far was not the answer (the model went on to call a tool); clear it. |
 | `tool_call` `{ name }` / `tool_result` `{ name, ok }` | Tool activity, for showing progress. |
+| `web_search` `{ queries }` / `web_search_result` `{ ok, sources }` | Web search activity before the answer, for showing progress. `sources` are `{ title, url }`. |
 | `done` | The final result. From the agent it carries `{ response, messages }`; from the server, the same body as `POST /api/chat` (`{ response, chatId, name }`). `response` is authoritative over the deltas. |
 | `error` `{ error }` | The run failed after streaming started. The chat is not saved. |
 
@@ -199,13 +215,15 @@ MongoDB defaults (development only):
 - App user password: `dev_app_password_change_me`
 - Backend `MONGO_URL` value (inside Docker network): `mongodb://llm_project_app:dev_app_password_change_me@db-mongo:27017/llm_project?authSource=llm_project`
 
-Ollama models are configured in `docker-compose.development.yml` under the `llm-ollama-init` service. The `OLLAMA_MODELS` environment variable controls which models are pulled on startup.
+Ollama models are configured in `docker-compose.development.yml` under the `llm-ollama-init` service. The `OLLAMA_MODELS` environment variable controls which models are pulled on startup. It includes `nomic-embed-text`, the embedding model for web search ranking; embedding models are left out of the model list the UI offers.
 
-To add a model, append it to the space-delimited list in `OLLAMA_MODELS`, for example:
+To add a model:
 
-`OLLAMA_MODELS: "model-a model-b model-c"`
+1. Append it to the space-delimited list in `OLLAMA_MODELS`, for example `OLLAMA_MODELS: "model-a model-b model-c"`. Use the name and tag from [ollama.com/library](https://ollama.com/library), such as `qwen3:4b`.
+2. Rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls the new models. They then appear in the chat page's model list.
+3. Optionally, describe it for users. The **?** button next to the model list opens a panel describing each model. The facts in it (parameters, context window, size, quantization, what it can do) come from Ollama, so they appear for any model without changes. The "Best for" and "Keep in mind" notes can't come from Ollama, so they are written by hand in `src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts`, keyed by the exact model name and tag. A model with no entry there shows its facts with a link to its page on Ollama instead.
 
-After changing `OLLAMA_MODELS`, rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls newly added models.
+If the panel says a model can't chat (an embedding model, for example), it can't be used from the chat page.
 
 If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight and Ollama data.
 

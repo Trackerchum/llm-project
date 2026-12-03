@@ -23,9 +23,10 @@ npm run typecheck
 npm run lint
 npm run prettier:check
 npm run build
+npm test -w main-ui -- --watchAll=false
 ```
 
-Tests run per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`.
+Backend tests aren't in CI yet; run them per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`.
 
 ## Dependencies
 

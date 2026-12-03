@@ -13,39 +13,104 @@ describe("OllamaClient", () => {
 		global.fetch = fetchMock as unknown as typeof fetch;
 	});
 
-	/** Answers /api/tags with `names`, and /api/show with whatever `show` gives for that model. */
-	const mockOllama = (names: Array<string | undefined>, show: (model: string) => Response | Promise<Response>) =>
-		fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-			if (url.endsWith("/api/tags")) {
-				return jsonResponse({ models: names.map((name) => (name === undefined ? {} : { name })) });
-			}
-			return show(JSON.parse(String(init?.body)).model);
+	it("lists models with their details, dropping blank names", async () => {
+		fetchMock.mockResolvedValue(
+			jsonResponse({
+				models: [
+					{
+						name: "a",
+						size: 1321098329,
+						details: { family: "llama", parameter_size: "1.2B", quantization_level: "Q8_0" },
+					},
+					{ name: " " },
+					{},
+					{ name: "b", size: "big", details: { parameter_size: "" } },
+				],
+			}),
+		);
+
+		await expect(client.listModels()).resolves.toEqual({
+			ok: true,
+			models: [
+				{ name: "a", sizeBytes: 1321098329, parameterSize: "1.2B", quantization: "Q8_0", family: "llama" },
+				{ name: "b" },
+			],
 		});
-
-	it("lists model names, dropping blanks", async () => {
-		mockOllama(["a", " ", undefined, "b"], () => jsonResponse({ capabilities: ["completion"] }));
-
-		await expect(client.listModels()).resolves.toEqual({ ok: true, models: ["a", "b"] });
 		expect(fetchMock.mock.calls[0][0]).toBe("http://ollama:11434/api/tags");
 	});
 
-	it("leaves out models that can't chat, such as embedding models", async () => {
-		mockOllama(["nomic-embed-text:latest", "llama3.2:1b"], (model) =>
-			jsonResponse({ capabilities: model.startsWith("nomic") ? ["embedding"] : ["completion", "tools"] }),
+	it("shows a model's parameter count, context length and capabilities", async () => {
+		fetchMock.mockResolvedValue(
+			jsonResponse({
+				capabilities: ["completion", "tools", 3],
+				model_info: {
+					"general.architecture": "llama",
+					"general.parameter_count": 1235814432,
+					"llama.context_length": 131072,
+				},
+			}),
 		);
 
-		await expect(client.listModels()).resolves.toEqual({ ok: true, models: ["llama3.2:1b"] });
-		expect(fetchMock).toHaveBeenCalledWith("http://ollama:11434/api/show", expect.objectContaining({ method: "POST" }));
+		await expect(client.showModel("a")).resolves.toEqual({
+			ok: true,
+			info: { parameterCount: 1235814432, contextLength: 131072, capabilities: ["completion", "tools"] },
+		});
+		expect(fetchMock.mock.calls[0][0]).toBe("http://ollama:11434/api/show");
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ model: "a" });
 	});
 
-	it("keeps models whose capabilities Ollama can't report", async () => {
-		mockOllama(["old", "broken", "down"], (model) => {
-			if (model === "old") return jsonResponse({});
-			if (model === "broken") return new Response("nope", { status: 500 });
-			throw new Error("fetch failed");
-		});
+	it("shows what it can when /api/show leaves things out", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ model_info: { "llama.context_length": 4096 } }));
 
-		await expect(client.listModels()).resolves.toEqual({ ok: true, models: ["old", "broken", "down"] });
+		await expect(client.showModel("a")).resolves.toEqual({ ok: true, info: {} });
+	});
+
+	it("reports failures from showModel", async () => {
+		fetchMock.mockResolvedValue(new Response("model not found", { status: 404 }));
+
+		await expect(client.showModel("a")).resolves.toEqual({
+			ok: false,
+			error: "ollama_error",
+			status: 404,
+			body: "model not found",
+		});
+	});
+
+	it("does not list embedding models, which cannot chat", async () => {
+		fetchMock.mockResolvedValue(
+			jsonResponse({
+				models: [
+					{ name: "llama3.1:8b", details: { families: ["llama"] } },
+					{ name: "nomic-embed-text:latest", details: { families: ["nomic-bert"] } },
+					{ name: "custom-embedder", details: { families: ["bert"] } },
+				],
+			}),
+		);
+
+		await expect(client.listModels()).resolves.toMatchObject({ ok: true, models: [{ name: "llama3.1:8b" }] });
+	});
+
+	it("embeds texts", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ embeddings: [[0.1], [0.2]] }));
+
+		await expect(client.embed(["a", "b"], "nomic-embed-text")).resolves.toEqual({
+			ok: true,
+			embeddings: [[0.1], [0.2]],
+		});
+		expect(fetchMock.mock.calls[0][0]).toBe("http://ollama:11434/api/embed");
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+			model: "nomic-embed-text",
+			input: ["a", "b"],
+			truncate: true,
+		});
+	});
+
+	it("reports embedding failures", async () => {
+		fetchMock.mockResolvedValue(new Response('{"error":"model not found"}', { status: 404 }));
+		await expect(client.embed(["a"], "missing")).resolves.toMatchObject({ ok: false, status: 404 });
+
+		fetchMock.mockResolvedValue(jsonResponse({ embeddings: [] }));
+		await expect(client.embed(["a"], "m")).resolves.toMatchObject({ ok: false });
 	});
 
 	it("reports non-2xx responses from listModels", async () => {

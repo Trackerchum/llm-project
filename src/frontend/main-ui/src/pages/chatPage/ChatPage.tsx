@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChatClient } from "../../fetch";
+import { ModelDetails } from "../../fetch/ChatClient";
 import "./ChatPage.scss";
 import TextInput from "../../components/form/textInput";
 import { useAuth, useNotifications } from "../../globalProvider";
@@ -7,6 +8,7 @@ import LoadingText from "../../components/loadingText";
 import { ChatHistory, Message } from "../../types/chat";
 import Sidebar from "../../components/sidebar";
 import { Guid } from "../../helpers/Guid";
+import ModelInfo from "./modelInfo";
 
 const chatClient = new ChatClient();
 const newChatText = "New Chat";
@@ -15,8 +17,8 @@ type StreamingReply = {
 	/** Id of the chat the prompt was sent from ("" for a new chat). */
 	chatId: string;
 	text: string;
-	/** Set while the model is using a tool and has not started writing its answer. */
-	toolName?: string;
+	/** What the agent is doing (searching the web, using a tool) while it has not started writing its answer. */
+	activity?: string;
 };
 
 /** The prompt currently being answered. */
@@ -34,6 +36,7 @@ const ChatPage = () => {
 	const [isSubmittingPrompt, setIsSubmittingPrompt] = useState(false);
 	const [promptText, setPromptText] = useState("");
 	const [availableModels, setAvailableModels] = useState<string[]>([]);
+	const [modelDetails, setModelDetails] = useState<ModelDetails[]>([]);
 	const [selectedModel, setSelectedModel] = useState("");
 	const [chatHistories, setChatHistories] = useState<Array<ChatHistory>>([]);
 	const [stateActiveChatId, setStateActiveChatId] = useState("");
@@ -73,6 +76,7 @@ const ChatPage = () => {
 				}
 
 				setAvailableModels(response.data.models);
+				setModelDetails(response.data.details ?? []);
 				if (response.data.models.length > 0) {
 					setSelectedModel(response.data.models[0]);
 				}
@@ -233,10 +237,21 @@ const ChatPage = () => {
 				{
 					onDelta: (content) =>
 						setStreamingReply(
-							(prev) => prev && { ...prev, text: prev.text + content, toolName: undefined },
+							(prev) => prev && { ...prev, text: prev.text + content, activity: undefined },
 						),
 					onDiscard: () => setStreamingReply((prev) => prev && { ...prev, text: "" }),
-					onToolCall: (name) => setStreamingReply((prev) => prev && { ...prev, toolName: name }),
+					onToolCall: (name) => setStreamingReply((prev) => prev && { ...prev, activity: `Using ${name}` }),
+					onWebSearch: () => setStreamingReply((prev) => prev && { ...prev, activity: "Searching the web" }),
+					onWebSearchResult: (sources) =>
+						setStreamingReply(
+							(prev) =>
+								prev && {
+									...prev,
+									activity: sources.length
+										? `Reading ${sources.length} source${sources.length === 1 ? "" : "s"}`
+										: undefined,
+								},
+						),
 				},
 				{ signal: abortController.signal },
 			)
@@ -480,11 +495,7 @@ const ChatPage = () => {
 											) : (
 												<p className="assistant loadingMessage">
 													<LoadingText
-														text={
-															activeStreamingReply.toolName
-																? `Using ${activeStreamingReply.toolName}`
-																: "Assistant is thinking"
-														}
+														text={activeStreamingReply.activity ?? "Assistant is thinking"}
 													/>
 												</p>
 											))}
@@ -518,6 +529,11 @@ const ChatPage = () => {
 														<option value="">No models found</option>
 													)}
 												</select>
+												<ModelInfo
+													models={availableModels}
+													details={modelDetails}
+													selectedModel={selectedModel}
+												/>
 												{isSubmittingPrompt && (
 													<button
 														type="button"

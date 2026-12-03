@@ -3,9 +3,14 @@ import { readNdjson } from "./readNdjson";
 import {
 	OllamaChatMessage,
 	OllamaChatSuccess,
+	OllamaEmbedResult,
 	OllamaError,
 	OllamaGenerateResult,
 	OllamaListModelsResult,
+	OllamaModelInfo,
+	OllamaModelOptions,
+	OllamaModelSummary,
+	OllamaShowModelResult,
 	OllamaTool,
 } from "./types";
 
@@ -36,6 +41,57 @@ const toMessage = (err: unknown): string => String(asErrorLike(err).message ?? e
 const toCause = (err: unknown): FailureCause => {
 	const { cause } = asErrorLike(err);
 	return { message: String(cause?.message ?? ""), code: cause?.code };
+};
+
+const asString = (value: unknown): string | undefined =>
+	typeof value === "string" && value.trim().length > 0 ? value : undefined;
+
+const asPositiveNumber = (value: unknown): number | undefined =>
+	typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+
+type OllamaTagsModel = {
+	name?: unknown;
+	size?: unknown;
+	details?: { family?: unknown; families?: unknown; parameter_size?: unknown; quantization_level?: unknown };
+};
+
+/** Embedding models (BERT family, e.g. nomic-embed-text) cannot chat, so they are not listed as chat models. */
+const isEmbeddingModel = (model: OllamaTagsModel | null | undefined): boolean =>
+	/embed/i.test(asString(model?.name) ?? "") ||
+	(Array.isArray(model?.details?.families) &&
+		model.details.families.some((family) => typeof family === "string" && /bert/i.test(family)));
+
+const toModelSummary = (model: OllamaTagsModel | null | undefined): OllamaModelSummary | undefined => {
+	const name = asString(model?.name);
+	if (!name) {
+		return undefined;
+	}
+	return {
+		name,
+		sizeBytes: asPositiveNumber(model?.size),
+		parameterSize: asString(model?.details?.parameter_size),
+		quantization: asString(model?.details?.quantization_level),
+		family: asString(model?.details?.family),
+	};
+};
+
+type OllamaShowPayload = {
+	model_info?: Record<string, unknown>;
+	capabilities?: unknown;
+};
+
+/** Model facts are keyed by architecture in /api/show, e.g. "llama.context_length". */
+const toModelInfo = (payload: OllamaShowPayload): OllamaModelInfo => {
+	const modelInfo = payload.model_info ?? {};
+	const architecture = asString(modelInfo["general.architecture"]);
+	const capabilities = Array.isArray(payload.capabilities)
+		? payload.capabilities.filter((capability): capability is string => typeof capability === "string")
+		: undefined;
+	return {
+		parameterCount: asPositiveNumber(modelInfo["general.parameter_count"]),
+		contextLength: architecture ? asPositiveNumber(modelInfo[`${architecture}.context_length`]) : undefined,
+		capabilities,
+	};
 };
 
 /** Reassembles a streamed /api/chat response into the shape of a non-streamed one. */
@@ -133,17 +189,65 @@ export class OllamaClient {
 				};
 			}
 
-			const payload = (await response.json()) as {
-				models?: Array<{ name?: string }>;
-			};
-			const names = Array.isArray(payload.models)
+			const payload = (await response.json()) as { models?: OllamaTagsModel[] };
+			const models = Array.isArray(payload.models)
 				? payload.models
-						.map((model) => model?.name)
-						.filter((name): name is string => typeof name === "string" && name.trim().length > 0)
+						.filter((model) => !isEmbeddingModel(model))
+						.map(toModelSummary)
+						.filter((model): model is OllamaModelSummary => model !== undefined)
 				: [];
-			const canChat = await Promise.all(names.map((name) => this.canChat(name)));
 
-			return { ok: true, models: names.filter((_, i) => canChat[i]) };
+			return { ok: true, models };
+		} catch (err) {
+			return {
+				ok: false,
+				error: toMessage(err),
+				cause: toCause(err),
+			};
+		}
+	};
+
+	/** Embeds each of `input` with an embedding model (e.g. nomic-embed-text). */
+	embed = async (input: string[], model: string, signal?: AbortSignal): Promise<OllamaEmbedResult> => {
+		try {
+			const response = await fetch(new URL("/api/embed", this.endpoint).toString(), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ model, input, truncate: true }),
+				signal,
+			});
+			if (!response.ok) {
+				return { ok: false, error: "ollama_error", status: response.status, body: await response.text() };
+			}
+			const payload = (await response.json()) as { embeddings?: number[][] };
+			if (!Array.isArray(payload.embeddings) || payload.embeddings.length !== input.length) {
+				return { ok: false, error: "Ollama returned the wrong number of embeddings." };
+			}
+			return { ok: true, embeddings: payload.embeddings };
+		} catch (err) {
+			return { ok: false, error: toMessage(err), cause: toCause(err) };
+		}
+	};
+
+	/** Details of one installed model: its exact size, context length and capabilities. */
+	showModel = async (model: string): Promise<OllamaShowModelResult> => {
+		try {
+			const response = await fetch(new URL("/api/show", this.endpoint).toString(), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ model }),
+			});
+
+			if (!response.ok) {
+				return {
+					ok: false,
+					error: "ollama_error",
+					status: response.status,
+					body: await response.text(),
+				};
+			}
+
+			return { ok: true, info: toModelInfo((await response.json()) as OllamaShowPayload) };
 		} catch (err) {
 			return {
 				ok: false,
@@ -154,32 +258,14 @@ export class OllamaClient {
 	};
 
 	/**
-	 * Whether a model can generate text, so it can be chatted with. Embedding-only models such as nomic-embed-text
-	 * report only "embedding". If Ollama gives no answer (an older version, or the request fails), assume it can.
-	 */
-	private canChat = async (model: string): Promise<boolean> => {
-		try {
-			const response = await fetch(new URL("/api/show", this.endpoint).toString(), {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ model }),
-			});
-			if (!response.ok) {
-				return true;
-			}
-			const { capabilities } = (await response.json()) as { capabilities?: unknown };
-			return !Array.isArray(capabilities) || capabilities.includes("completion");
-		} catch {
-			return true;
-		}
-	};
-
-	/**
 	 * Asks the model for its next message. With `options.onDelta` the reply is streamed from Ollama and `onDelta` is
 	 * called with each piece of text as it arrives; the result is the same as without it.
+	 *
+	 * `format` constrains the reply to JSON (`"json"` or a JSON schema); `options` are model parameters such as
+	 * `num_ctx` or `temperature`.
 	 */
 	chat = async (
-		chat: { messages: Message[]; tools?: OllamaTool[] },
+		chat: { messages: Message[]; tools?: OllamaTool[]; format?: "json" | object; options?: OllamaModelOptions },
 		model: string,
 		options: OllamaChatOptions = {},
 	): Promise<OllamaChatSuccess | OllamaError> => {

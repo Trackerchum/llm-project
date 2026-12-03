@@ -13,6 +13,7 @@ describe("AgentController (over HTTP)", () => {
 		chat: jest.fn(),
 		generate: jest.fn(),
 		listModels: jest.fn(),
+		showModel: jest.fn(),
 	};
 	let server: Server;
 	let baseUrl: string;
@@ -35,6 +36,7 @@ describe("AgentController (over HTTP)", () => {
 		ollama.chat.mockReset();
 		ollama.generate.mockReset();
 		ollama.listModels.mockReset();
+		ollama.showModel.mockReset();
 	});
 
 	const post = async (path: string, body: unknown) => {
@@ -223,9 +225,20 @@ describe("AgentController (over HTTP)", () => {
 	});
 
 	it("GET /agent/models lists models and maps failures", async () => {
-		ollama.listModels.mockResolvedValueOnce({ ok: true, models: ["a", "b"] });
+		ollama.listModels.mockResolvedValueOnce({
+			ok: true,
+			models: [{ name: "a", parameterSize: "1.2B" }, { name: "b" }],
+		});
+		ollama.showModel.mockResolvedValue({ ok: true, info: { contextLength: 4096 } });
 		let response = await fetch(`${baseUrl}/agent/models`);
-		expect(await response.json()).toEqual({ ok: true, models: ["a", "b"] });
+		expect(await response.json()).toEqual({
+			ok: true,
+			models: ["a", "b"],
+			details: [
+				{ name: "a", parameterSize: "1.2B", contextLength: 4096 },
+				{ name: "b", contextLength: 4096 },
+			],
+		});
 
 		ollama.listModels.mockResolvedValueOnce({ ok: false, error: "fetch failed" });
 		response = await fetch(`${baseUrl}/agent/models`);

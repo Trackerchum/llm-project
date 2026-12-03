@@ -86,6 +86,8 @@ services:
         condition: service_completed_successfully
       mcp-server:
         condition: service_started
+      search-searxng:
+        condition: service_started
     networks:
       - agent
       - agent-backends
@@ -175,7 +177,11 @@ services:
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: [ "CMD-SHELL", "mongosh --quiet --host 127.0.0.1 --port 27017 -u \"$${MONGO_INITDB_ROOT_USERNAME}\" -p \"$${MONGO_INITDB_ROOT_PASSWORD}\" --authenticationDatabase admin --eval \"quit(db.runCommand({ ping: 1 }).ok ? 0 : 2)\"" ]
+      test:
+        [
+          "CMD-SHELL",
+          'mongosh --quiet --host 127.0.0.1 --port 27017 -u "$${MONGO_INITDB_ROOT_USERNAME}" -p "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin --eval "quit(db.runCommand({ ping: 1 }).ok ? 0 : 2)"',
+        ]
       interval: 30s
       timeout: 5s
       retries: 8
@@ -224,6 +230,15 @@ services:
     networks:
       - agent-backends
 
+  # Metasearch engine the agent-server uses for web retrieval (no published port).
+  search-searxng:
+    image: searxng/searxng:2026.11.17-b99cf7496
+    restart: unless-stopped
+    volumes:
+      - ./src/search/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    networks:
+      - agent-backends
+
   llm-ollama-init:
     image: ollama/ollama:0.16.1
     depends_on:
@@ -231,7 +246,10 @@ services:
     restart: "no"
     environment:
       OLLAMA_HOST: "http://llm-ollama:11434"
-      OLLAMA_MODELS: "llama3.2:1b llama3.1:8b"
+      # Describe new chat models for the chat page in src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts
+      # nomic-embed-text is the embedding model the agent-server ranks web search passages with (EMBEDDING_MODEL);
+      # embedding models are not offered on the chat page.
+      OLLAMA_MODELS: "llama3.2:1b llama3.1:8b nomic-embed-text"
     volumes:
       - ollama_data:/root/.ollama
     networks:
@@ -256,7 +274,6 @@ networks:
   agent:
   # dependencies the agent-server calls out to (Ollama, MCP servers)
   agent-backends:
-
 
 volumes:
   root_node_modules:

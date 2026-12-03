@@ -21,6 +21,8 @@
 
 		> select {
 			flex: 0 0 auto;
+			// A long option would otherwise widen the row past the screen.
+			max-width: 100%;
 			border-style: solid;
 			border-color: #000;
 			border-width: 1px;

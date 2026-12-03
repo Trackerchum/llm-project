@@ -16,6 +16,26 @@ describe("validateRunRequest", () => {
 		});
 	});
 
+	it("accepts user messages with a web search record and rejects malformed records", () => {
+		const webSearch = {
+			searchedOn: "today",
+			sources: [{ id: 1, title: "T", url: "https://t.com" }],
+			passages: [{ sourceId: 1, text: "text" }],
+		};
+		expect(validateRunRequest({ ...valid, messages: [{ role: "user", content: "q", webSearch }] }).ok).toBe(true);
+		expect(errorOf({ ...valid, messages: [{ role: "user", content: "q", webSearch: { sources: "x" } }] })).toBe(
+			"messages[0].webSearch is invalid.",
+		);
+	});
+
+	it("accepts a web search mode and rejects unknown ones", () => {
+		expect(validateRunRequest({ ...valid, webSearch: "always" })).toMatchObject({
+			ok: true,
+			value: { webSearch: "always" },
+		});
+		expect(errorOf({ ...valid, webSearch: "sometimes" })).toBe("webSearch must be one of auto, always, off.");
+	});
+
 	it("accepts every message shape and MCP servers", () => {
 		const result = validateRunRequest({
 			model: "m",

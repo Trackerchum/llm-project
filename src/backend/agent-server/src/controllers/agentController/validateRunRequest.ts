@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { AgentRunRequest, McpServerConfig, Message, ToolCall } from "../../contracts";
+import { AgentRunRequest, McpServerConfig, Message, ToolCall, WebSearchMode, WebSearchRecord } from "../../contracts";
+
+const WEB_SEARCH_MODES: WebSearchMode[] = ["auto", "always", "off"];
 
 type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -14,6 +16,22 @@ const isToolCall = (value: unknown): value is Omit<ToolCall, "id"> & { id?: stri
 	typeof value.function.name === "string" &&
 	isRecord(value.function.arguments);
 
+const isWebSearchRecord = (value: unknown): value is WebSearchRecord =>
+	isRecord(value) &&
+	typeof value.searchedOn === "string" &&
+	Array.isArray(value.sources) &&
+	value.sources.every(
+		(source) =>
+			isRecord(source) &&
+			typeof source.id === "number" &&
+			typeof source.title === "string" &&
+			typeof source.url === "string",
+	) &&
+	Array.isArray(value.passages) &&
+	value.passages.every(
+		(passage) => isRecord(passage) && typeof passage.sourceId === "number" && typeof passage.text === "string",
+	);
+
 const validateMessage = (value: unknown, index: number): string | null => {
 	if (!isRecord(value)) {
 		return `messages[${index}] must be an object.`;
@@ -25,8 +43,11 @@ const validateMessage = (value: unknown, index: number): string | null => {
 
 	switch (value.role) {
 		case "system":
-		case "user":
 			return null;
+		case "user":
+			return value.webSearch === undefined || isWebSearchRecord(value.webSearch)
+				? null
+				: `messages[${index}].webSearch is invalid.`;
 		case "assistant":
 			if (
 				value.tool_calls !== undefined &&
@@ -107,7 +128,7 @@ const validateRunRequest = (
 		return { ok: false, error: "Invalid request body." };
 	}
 
-	const { model, messages, mcpServers } = body;
+	const { model, messages, mcpServers, webSearch } = body;
 
 	if (typeof model !== "string" || !model.trim()) {
 		return { ok: false, error: "Error, model must be a non-empty string." };
@@ -131,12 +152,17 @@ const validateRunRequest = (
 		}
 	}
 
+	if (webSearch !== undefined && !WEB_SEARCH_MODES.includes(webSearch as WebSearchMode)) {
+		return { ok: false, error: `webSearch must be one of ${WEB_SEARCH_MODES.join(", ")}.` };
+	}
+
 	return {
 		ok: true,
 		value: {
 			model: model.trim(),
 			messages: (messages as Message[]).map(withToolCallIds),
 			mcpServers: mcpServers as McpServerConfig[] | undefined,
+			...(webSearch !== undefined ? { webSearch: webSearch as WebSearchMode } : {}),
 		},
 	};
 };

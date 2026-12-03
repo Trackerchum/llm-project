@@ -1,17 +1,56 @@
 import { buildTitlePrompt, generateText, generateTitle, listModels } from "./ollamaOperations";
 
 describe("ollamaOperations", () => {
-	it("lists models", async () => {
+	it("lists models with the details /api/show adds, keeping models it could not show", async () => {
 		const ollama = {
-			listModels: jest.fn(async () => ({ ok: true as const, models: ["a", "b"] })),
+			listModels: jest.fn(async () => ({
+				ok: true as const,
+				models: [{ name: "a", parameterSize: "1.2B" }, { name: "b" }],
+			})),
+			showModel: jest.fn(async (name: string) =>
+				name === "a"
+					? { ok: true as const, info: { contextLength: 131072, capabilities: ["completion"] } }
+					: { ok: false as const, error: "ollama_error", status: 404 },
+			),
 			generate: jest.fn(),
 		};
-		await expect(listModels(ollama)).resolves.toEqual(["a", "b"]);
+		const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+
+		await expect(listModels(ollama)).resolves.toEqual([
+			{ name: "a", parameterSize: "1.2B", contextLength: 131072, capabilities: ["completion"] },
+			{ name: "b" },
+		]);
+		expect(warn).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+	});
+
+	it("leaves out models that can't chat, such as embedding models", async () => {
+		const capabilities: Record<string, string[] | undefined> = {
+			embedder: ["embedding"],
+			chatter: ["completion", "tools"],
+			old: undefined,
+		};
+		const ollama = {
+			listModels: jest.fn(async () => ({
+				ok: true as const,
+				models: Object.keys(capabilities).map((name) => ({ name })),
+			})),
+			showModel: jest.fn(async (name: string) => ({
+				ok: true as const,
+				info: { capabilities: capabilities[name] },
+			})),
+			generate: jest.fn(),
+		};
+
+		const models = await listModels(ollama);
+
+		expect(models.map((model) => model.name)).toEqual(["chatter", "old"]);
 	});
 
 	it("maps Ollama failures to AgentErrors, defaulting to 502", async () => {
 		const failing = {
 			listModels: jest.fn(async () => ({ ok: false as const, error: "ollama_error", status: 500, body: "x" })),
+			showModel: jest.fn(),
 			generate: jest.fn(async () => ({ ok: false as const, error: "fetch failed" })),
 		};
 
@@ -26,6 +65,7 @@ describe("ollamaOperations", () => {
 	it("generates plain text", async () => {
 		const ollama = {
 			listModels: jest.fn(),
+			showModel: jest.fn(),
 			generate: jest.fn(async () => ({ ok: true as const, response: "hi" })),
 		};
 		await expect(generateText(ollama, "m", "say hi")).resolves.toBe("hi");
@@ -35,6 +75,7 @@ describe("ollamaOperations", () => {
 	it("wraps the prompt for titles and trims the result", async () => {
 		const ollama = {
 			listModels: jest.fn(),
+			showModel: jest.fn(),
 			generate: jest.fn(async () => ({ ok: true as const, response: "  Cat Facts \n" })),
 		};
 

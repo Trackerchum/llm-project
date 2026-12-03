@@ -11,6 +11,10 @@ export type StreamPromptHandlers = {
 	onDiscard: () => void;
 	/** The model is calling a tool. */
 	onToolCall?: (name: string) => void;
+	/** The agent is searching the web before answering. */
+	onWebSearch?: (queries: string[]) => void;
+	/** The web search finished; `sources` are the pages the answer will be based on (none if it found nothing). */
+	onWebSearchResult?: (sources: Array<{ title: string; url: string }>) => void;
 };
 
 export type StreamPromptResult = { ok: true; data: SubmitPromptResponse } | { ok: false; error: string };
@@ -62,9 +66,28 @@ export type DeleteChatHistoryResponse = {
 	chatId: string;
 };
 
+/** What Ollama reports about an installed model. Every field but `name` may be missing. */
+export type ModelDetails = {
+	name: string;
+	/** Rounded, e.g. "8.0B". */
+	parameterSize?: string;
+	parameterCount?: number;
+	/** e.g. "Q4_K_M". */
+	quantization?: string;
+	family?: string;
+	/** Size of the model files, in bytes. */
+	sizeBytes?: number;
+	/** In tokens. */
+	contextLength?: number;
+	/** As Ollama names them: "completion", "tools", "vision", "thinking", "embedding", ... */
+	capabilities?: string[];
+};
+
 export type AvailableModelsResponse = {
 	ok: true;
 	models: string[];
+	/** Same order as `models`. Missing from older servers. */
+	details?: ModelDetails[];
 };
 
 export class ChatClient {
@@ -128,6 +151,12 @@ export class ChatClient {
 						break;
 					case "tool_call":
 						handlers.onToolCall?.(payload.name);
+						break;
+					case "web_search":
+						handlers.onWebSearch?.(payload.queries);
+						break;
+					case "web_search_result":
+						handlers.onWebSearchResult?.(payload.sources);
 						break;
 					case "done":
 						result = { ok: true, data: payload as SubmitPromptResponse };

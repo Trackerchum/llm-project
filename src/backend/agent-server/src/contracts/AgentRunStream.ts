@@ -19,6 +19,13 @@ type AgentRunStreamEvent =
 	| { type: "tool_call"; name: string }
 	/** A tool finished. `ok` is false if it failed (the failure is passed to the model, the run goes on). */
 	| { type: "tool_result"; name: string; ok: boolean }
+	/** The agent is searching the web for these queries before answering. */
+	| { type: "web_search"; queries: string[] }
+	/**
+	 * The web search finished. `sources` are the pages whose passages were handed to the model; `ok` is false if it
+	 * failed or found nothing useful (the run goes on without results).
+	 */
+	| { type: "web_search_result"; ok: boolean; sources: { title: string; url: string }[] }
 	/** The run finished. `response` is the final answer and is authoritative over the deltas. */
 	| { type: "done"; response: string; messages: Message[] }
 	/** The run failed after streaming had started. `statusCode` is what /agent/run would have answered with. */
