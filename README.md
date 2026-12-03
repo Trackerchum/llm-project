@@ -33,7 +33,7 @@ It is safe to run again at any time, for example after pulling a change that add
 npm run dev
 ```
 
-This runs `docker compose -f docker-compose.development.yml up --build`, which:
+This runs `scripts/dev.mjs`, which starts `docker compose -f docker-compose.development.yml up --build`. If Docker can reach an NVIDIA GPU, it adds `docker-compose.gpu.yml` so Ollama runs on the GPU (see [Running the LLM on a GPU](#running-the-llm-on-a-gpu)). Compose:
 
 - builds the development images for the frontend, server, agent server, MCP server, identity server, Redis, MongoDB and NGINX;
 - runs a one-off `dependencies` container that installs the npm workspaces into a shared Docker volume (your local `node_modules` is not used by the containers);
@@ -121,10 +121,12 @@ The main directory structure is as follows:
     │           ├── default.conf
     │           └── Dockerfile.development
     ├── scripts
+    │   ├── dev.mjs
     │   └── setup.mjs
     ├── .dockerignore
     ├── .gitignore
     ├── docker-compose.development.yml
+    ├── docker-compose.gpu.yml
     ├── package-lock.json
     ├── package.json
     └── README.md
@@ -206,3 +208,28 @@ To add a model, append it to the space-delimited list in `OLLAMA_MODELS`, for ex
 After changing `OLLAMA_MODELS`, rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls newly added models.
 
 If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight and Ollama data.
+
+## Running the LLM on a GPU
+
+Ollama is much faster on a GPU. As a rough guide, `llama3.1:8b` on a 6 GB laptop RTX 3050 generates about 3x faster than on the CPU and reads prompts more than 10x faster. `npm run dev` checks on every start whether Docker can hand a container an NVIDIA GPU, by briefly starting one from the Ollama image with a GPU attached. If it can, it layers `docker-compose.gpu.yml` on top of the main compose file. If it can't, Ollama runs on the CPU as before. The first line of output says which:
+
+```text
+GPU: NVIDIA GPU found, Ollama will use it
+```
+
+What Docker needs to reach the GPU:
+
+- **Windows:** an NVIDIA GPU, a current NVIDIA driver, and Docker Desktop using the WSL 2 backend (the default). Nothing else to install.
+- **Linux:** an NVIDIA GPU and driver, plus the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) configured for Docker (`sudo nvidia-ctk runtime configure --runtime=docker`, then restart Docker).
+- **macOS:** Docker can't use Apple GPUs, so Ollama always runs on the CPU inside Docker.
+- **AMD GPUs** are not set up yet. Ollama supports them on Linux through its `-rocm` image, which would need its own override file.
+
+To override the check, use `npm run dev -- --gpu` to always use the GPU (compose fails to start if Docker can't reach one), or `npm run dev -- --no-gpu` to stay on the CPU. Any other arguments after `--` are passed to `docker compose up`. If you run compose yourself, add the file explicitly: `docker compose -f docker-compose.development.yml -f docker-compose.gpu.yml up --build`.
+
+To see where a loaded model is running, send a chat message and then run:
+
+```bash
+docker compose -f docker-compose.development.yml exec llm-ollama ollama ps
+```
+
+The `PROCESSOR` column shows `100% GPU`, a CPU/GPU split when the model is bigger than the GPU's memory, or `100% CPU`.
