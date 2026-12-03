@@ -46,8 +46,7 @@ const HomePage = () => {
 
 			{user ? (
 				<p className="homeNotice signedIn">
-					Welcome back{user.firstName ? `, ${user.firstName}` : ""}. Your chats are saved to your account, so
-					they'll be waiting for you whenever you come back.
+					Welcome back{user.firstName ? `, ${user.firstName}` : ""}. Jump back into your chats above!
 				</p>
 			) : (
 				<div className="homeNotice" role="note">
