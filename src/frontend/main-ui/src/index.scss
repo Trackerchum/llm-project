@@ -14,6 +14,8 @@ code {
 }
 
 .container {
+	// Count the padding inside the width, or the container is 4rem wider than the screen.
+	box-sizing: border-box;
 	width: 100%;
 	margin-right: auto;
 	margin-left: auto;
