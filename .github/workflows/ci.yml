@@ -53,3 +53,7 @@ jobs:
             - name: Build
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: npm run build
+
+            - name: Frontend tests
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: npm test -w main-ui -- --watchAll=false
