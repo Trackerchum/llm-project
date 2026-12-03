@@ -1,0 +1,82 @@
+import { AgentRunProgressEvent, Message, WebSearchMode } from "../../contracts";
+import { OllamaClient, OllamaModelOptions } from "../../ollama";
+import { RetrievedContext, Source, WebRetriever } from "../../rag";
+import { augmentWithResults } from "./augmentWithResults";
+import { latestUserMessage, planWebSearch } from "./planWebSearch";
+
+type SearchTheWebArgs = {
+	ollama: Pick<OllamaClient, "chat">;
+	model: string;
+	messages: Message[];
+	mode: WebSearchMode;
+	retriever?: WebRetriever;
+	modelOptions?: OllamaModelOptions;
+	onEvent?: (event: AgentRunProgressEvent) => void;
+	signal?: AbortSignal;
+	now?: Date;
+};
+
+type WebSearchOutcome = {
+	/** The latest user message rewritten to carry the search results, to show the model in its place. */
+	augmentedQuestion: string;
+	/** The sources in the results, for the list appended to the answer. */
+	sources: Source[];
+};
+
+const formatToday = (now: Date) =>
+	now.toLocaleDateString("en-GB", {
+		weekday: "long",
+		day: "numeric",
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+
+/**
+ * Retrieval step of a run, before the model answers: decides whether the latest user message needs a web search,
+ * runs it, and returns the message rewritten to include the most relevant passages. Returns null when there is
+ * nothing to add (search off or not needed). A failed search is not an error: the model is told it found nothing.
+ */
+const searchTheWeb = async ({
+	ollama,
+	model,
+	messages,
+	mode,
+	retriever,
+	modelOptions,
+	onEvent,
+	signal,
+	now = new Date(),
+}: SearchTheWebArgs): Promise<WebSearchOutcome | null> => {
+	const question = latestUserMessage(messages);
+	if (mode === "off" || !retriever || !question) {
+		return null;
+	}
+
+	const today = formatToday(now);
+	const plan = await planWebSearch({ ollama, model, messages, mode, today, modelOptions, signal });
+	if (!plan.search) {
+		return null;
+	}
+
+	onEvent?.({ type: "web_search", queries: plan.queries });
+	let context: RetrievedContext;
+	try {
+		context = await retriever.retrieve(plan.queries, question, signal);
+	} catch (error) {
+		signal?.throwIfAborted();
+		console.error(
+			JSON.stringify({ action_name: "Web search failed", reason: String((error as Error)?.message ?? error) }),
+		);
+		context = { queries: plan.queries, sources: [], passages: [] };
+	}
+	onEvent?.({
+		type: "web_search_result",
+		ok: context.sources.length > 0,
+		sources: context.sources.map(({ title, url }) => ({ title, url })),
+	});
+
+	return { augmentedQuestion: augmentWithResults(question, context, today), sources: context.sources };
+};
+
+export { searchTheWeb, formatToday, type WebSearchOutcome };

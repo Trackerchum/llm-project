@@ -1,4 +1,5 @@
 import { Message } from "../contracts";
+import { RetrievedContext, WebRetriever } from "../rag";
 import { AgentError } from "./AgentError";
 import { McpToolbox } from "./mcpToolbox";
 import { runAgent } from "./runAgent";
@@ -340,5 +341,153 @@ describe("runAgent", () => {
 			),
 		).rejects.toMatchObject({ statusCode: 502 });
 		expect(ollama.chat).not.toHaveBeenCalled();
+	});
+
+	describe("with web search", () => {
+		const question: Message = { role: "user", content: "Who won the 2026 world cup?" };
+		const context: RetrievedContext = {
+			queries: ["2026 world cup winner"],
+			sources: [
+				{ id: 1, title: "Final report", url: "https://news.example/final" },
+				{ id: 2, title: "Squads", url: "https://news.example/squads" },
+			],
+			passages: [
+				{ sourceId: 1, text: "Spain beat Brazil 2-1 in the final." },
+				{ sourceId: 2, text: "Both squads were announced in May." },
+			],
+		};
+		const plan = (search: boolean, queries: string[] = []) =>
+			assistant({ content: JSON.stringify({ search, queries }) });
+		const makeRetriever = (retrieve: WebRetriever["retrieve"] = jest.fn(async () => context)): WebRetriever => ({
+			retrieve,
+		});
+		/**
+		 * Like makeOllama, but keeps a copy of each request (the harness goes on changing the array it sends), and
+		 * streams each reply's content in one piece when asked to.
+		 */
+		const makeRecordingOllama = (...responses: ReturnType<typeof assistant>[]) => {
+			const requests: { messages: Message[]; options?: unknown }[] = [];
+			const chat = jest.fn(
+				async (
+					request: { messages: Message[] },
+					_model: string,
+					options?: { onDelta?: (s: string) => void },
+				) => {
+					requests.push(JSON.parse(JSON.stringify(request)));
+					const response = responses.shift() as ReturnType<typeof assistant>;
+					if (response.response.message.content) {
+						options?.onDelta?.(response.response.message.content);
+					}
+					return response;
+				},
+			);
+			return { chat, requests };
+		};
+
+		it("searches, shows the model the results with the question, and lists the cited sources", async () => {
+			const ollama = makeRecordingOllama(
+				plan(true, ["2026 world cup winner"]),
+				assistant({ content: "Spain won [1]." }),
+			);
+			const webRetriever = makeRetriever();
+			const onEvent = jest.fn();
+
+			const result = await runAgent(
+				{ model: "m", messages: [question] },
+				{ ollama, webRetriever, modelOptions: { num_ctx: 8192 } },
+				{ onEvent },
+			);
+
+			expect(webRetriever.retrieve).toHaveBeenCalledWith(
+				["2026 world cup winner"],
+				"Who won the 2026 world cup?",
+				undefined,
+			);
+			const answerRequest = ollama.requests[1];
+			expect(answerRequest.options).toEqual({ num_ctx: 8192 });
+			const shownQuestion = answerRequest.messages[answerRequest.messages.length - 1];
+			expect(shownQuestion.role).toBe("user");
+			expect(shownQuestion.content).toContain(
+				"[1] Final report\nURL: https://news.example/final\nSpain beat Brazil",
+			);
+			expect(shownQuestion.content).toContain("Message: Who won the 2026 world cup?");
+
+			const sourceList = "\n\nSources:\n[1] Final report - https://news.example/final";
+			expect(result.response).toBe(`Spain won [1].${sourceList}`);
+			// The transcript keeps the question as asked, not the search results.
+			expect(result.messages.slice(1)).toEqual([question, { role: "assistant", content: result.response }]);
+			expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+				{ type: "web_search", queries: ["2026 world cup winner"] },
+				{
+					type: "web_search_result",
+					ok: true,
+					sources: [
+						{ title: "Final report", url: "https://news.example/final" },
+						{ title: "Squads", url: "https://news.example/squads" },
+					],
+				},
+				{ type: "delta", content: "Spain won [1]." },
+				{ type: "delta", content: sourceList },
+			]);
+		});
+
+		it("answers without searching when the model decides no search is needed", async () => {
+			const ollama = makeRecordingOllama(plan(false), assistant({ content: "Hello!" }));
+			const webRetriever = makeRetriever();
+
+			const result = await runAgent({ model: "m", messages: [userMessage] }, { ollama, webRetriever });
+
+			expect(webRetriever.retrieve).not.toHaveBeenCalled();
+			expect(ollama.requests[1].messages[1]).toEqual(userMessage);
+			expect(result.response).toBe("Hello!");
+		});
+
+		it("does not plan or search when the request turns web search off", async () => {
+			const ollama = makeRecordingOllama(assistant({ content: "Hello!" }));
+			const webRetriever = makeRetriever();
+
+			await runAgent({ model: "m", messages: [userMessage], webSearch: "off" }, { ollama, webRetriever });
+
+			expect(ollama.chat).toHaveBeenCalledTimes(1);
+			expect(webRetriever.retrieve).not.toHaveBeenCalled();
+		});
+
+		it("tells the model when the search failed, and still answers", async () => {
+			const ollama = makeRecordingOllama(plan(true, ["q"]), assistant({ content: "I could not find out." }));
+			const webRetriever = makeRetriever(async () => {
+				throw new Error("engine down");
+			});
+			const onEvent = jest.fn();
+
+			const result = await runAgent({ model: "m", messages: [question] }, { ollama, webRetriever }, { onEvent });
+
+			expect(ollama.requests[1].messages[1].content).toContain("found nothing useful");
+			expect(onEvent).toHaveBeenCalledWith({ type: "web_search_result", ok: false, sources: [] });
+			expect(result.response).toBe("I could not find out.");
+		});
+
+		it("keeps the search results in front of the model across tool rounds", async () => {
+			const ollama = makeRecordingOllama(
+				plan(true, ["q"]),
+				assistant({ tool_calls: [toolCall("getDate")] }),
+				assistant({ content: "Spain [1]." }),
+			);
+			const toolbox = makeToolbox(["getDate"]);
+
+			const result = await runAgent(
+				{ model: "m", messages: [question], mcpServers },
+				{ ollama, webRetriever: makeRetriever(), openToolbox: async () => toolbox },
+			);
+
+			expect(ollama.requests[2].messages[1].content).toContain("Spain beat Brazil");
+			expect(result.messages[1]).toEqual(question);
+			expect(result.messages.map((message) => message.role)).toEqual([
+				"system",
+				"user",
+				"assistant",
+				"tool",
+				"assistant",
+			]);
+		});
 	});
 });

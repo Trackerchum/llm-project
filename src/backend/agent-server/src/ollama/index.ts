@@ -5,7 +5,9 @@ export { OllamaClient, mcpToOllamaTools, type OllamaChatOptions };
 export type {
 	OllamaChatMessage,
 	OllamaChatSuccess,
+	OllamaEmbedResult,
 	OllamaError,
+	OllamaModelOptions,
 	OllamaGenerateResult,
 	OllamaListModelsResult,
 	OllamaTool,

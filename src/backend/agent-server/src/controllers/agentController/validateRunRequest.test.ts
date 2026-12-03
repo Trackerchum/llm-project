@@ -16,6 +16,14 @@ describe("validateRunRequest", () => {
 		});
 	});
 
+	it("accepts a web search mode and rejects unknown ones", () => {
+		expect(validateRunRequest({ ...valid, webSearch: "always" })).toMatchObject({
+			ok: true,
+			value: { webSearch: "always" },
+		});
+		expect(errorOf({ ...valid, webSearch: "sometimes" })).toBe("webSearch must be one of auto, always, off.");
+	});
+
 	it("accepts every message shape and MCP servers", () => {
 		const result = validateRunRequest({
 			model: "m",

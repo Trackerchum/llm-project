@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { AgentRunRequest, McpServerConfig, Message, ToolCall } from "../../contracts";
+import { AgentRunRequest, McpServerConfig, Message, ToolCall, WebSearchMode } from "../../contracts";
+
+const WEB_SEARCH_MODES: WebSearchMode[] = ["auto", "always", "off"];
 
 type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -107,7 +109,7 @@ const validateRunRequest = (
 		return { ok: false, error: "Invalid request body." };
 	}
 
-	const { model, messages, mcpServers } = body;
+	const { model, messages, mcpServers, webSearch } = body;
 
 	if (typeof model !== "string" || !model.trim()) {
 		return { ok: false, error: "Error, model must be a non-empty string." };
@@ -131,12 +133,17 @@ const validateRunRequest = (
 		}
 	}
 
+	if (webSearch !== undefined && !WEB_SEARCH_MODES.includes(webSearch as WebSearchMode)) {
+		return { ok: false, error: `webSearch must be one of ${WEB_SEARCH_MODES.join(", ")}.` };
+	}
+
 	return {
 		ok: true,
 		value: {
 			model: model.trim(),
 			messages: (messages as Message[]).map(withToolCallIds),
 			mcpServers: mcpServers as McpServerConfig[] | undefined,
+			...(webSearch !== undefined ? { webSearch: webSearch as WebSearchMode } : {}),
 		},
 	};
 };

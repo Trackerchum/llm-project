@@ -4,6 +4,7 @@ import { AgentController, HealthController } from "./controllers";
 import { getConfig } from "./config";
 import { requireAgentToken } from "./middleware/requireAgentToken";
 import { OllamaClient } from "./ollama";
+import { createWebRetrieverFromConfig } from "./rag/createWebRetrieverFromConfig";
 
 dotenv.config();
 
@@ -14,13 +15,20 @@ const app = express();
 app.use(express.json({ limit: "10mb" }));
 
 const ollama = new OllamaClient(config.ollamaBaseUrl);
+const webRetriever = createWebRetrieverFromConfig(config, ollama);
 
 // Health stays open (for container checks); everything under /agent needs the shared secret.
 app.use("/agent", requireAgentToken(config.authToken));
 
-[new HealthController("/"), new AgentController("/agent", { ollama, mcpAllowedHosts: config.mcpAllowedHosts })].forEach(
-	(controller) => controller.setupRoutes(app),
-);
+[
+	new HealthController("/"),
+	new AgentController("/agent", {
+		ollama,
+		mcpAllowedHosts: config.mcpAllowedHosts,
+		webRetriever,
+		modelOptions: config.ollamaNumCtx ? { num_ctx: config.ollamaNumCtx } : undefined,
+	}),
+].forEach((controller) => controller.setupRoutes(app));
 
 const httpServer = app.listen(config.port, () => {
 	console.log(`agent-server listening on port ${config.port}`);
