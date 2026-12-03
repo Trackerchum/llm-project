@@ -5,11 +5,11 @@ import "./HomePage.scss";
 const features = [
 	{
 		title: "Choose your model",
-		text: "Pick from the open AI models available here and switch between them whenever you like. They run on this app's own server.",
+		text: "Pick from the open AI models available and switch between them whenever you like, even mid conversation. They run on this app's own server.",
 	},
 	{
 		title: "Answers as they're written",
-		text: "Replies appear word by word, so you can start reading straight away. Changed your mind? Stop an answer at any time and your question goes back in the box to edit.",
+		text: "Replies appear word by word as they're generated, so you can start reading straight away. Changed your mind? Stop an answer at any time and your question becomes editable again.",
 	},
 	{
 		title: "Tools when it needs them",
@@ -46,8 +46,7 @@ const HomePage = () => {
 
 			{user ? (
 				<p className="homeNotice signedIn">
-					Welcome back{user.firstName ? `, ${user.firstName}` : ""}. Your chats are saved to your account, so
-					they'll be waiting for you whenever you come back.
+					Welcome back{user.firstName ? `, ${user.firstName}` : ""}. Jump back into your chats above!
 				</p>
 			) : (
 				<div className="homeNotice" role="note">
