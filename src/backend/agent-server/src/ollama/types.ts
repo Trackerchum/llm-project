@@ -61,7 +61,20 @@ type OllamaShowModelResult = { ok: true; info: OllamaModelInfo } | OllamaFailure
 
 type OllamaGenerateResult = { ok: true; response: string } | OllamaFailure;
 
+type OllamaEmbedResult =
+	| { ok: true; embeddings: number[][] }
+	| { ok: false; error: string; status?: number; body?: string; cause?: { message: string; code?: unknown } };
+
+/** Model parameters passed as `options` (see Ollama's Modelfile parameters). */
+type OllamaModelOptions = {
+	/** Context window in tokens. Ollama silently drops whatever does not fit. */
+	num_ctx?: number;
+	temperature?: number;
+};
+
 export {
+	type OllamaEmbedResult,
+	type OllamaModelOptions,
 	type OllamaTool,
 	type OllamaChatMessage,
 	type OllamaChatSuccess,

@@ -5,8 +5,9 @@ import { ToolCall } from "./ToolCall";
 
 export { type Message, type ToolCall };
 export type { McpServerConfig } from "./McpServerConfig";
+export type { WebSearchRecord } from "./WebSearchRecord";
 export type { AgentErrorResponse } from "./AgentErrorResponse";
-export type { AgentRunRequest, AgentRunSuccess, AgentRunResponse } from "./AgentRun";
+export type { AgentRunRequest, AgentRunSuccess, AgentRunResponse, WebSearchMode } from "./AgentRun";
 export type { AgentRunStreamEvent, AgentRunProgressEvent } from "./AgentRunStream";
 export type { AgentModelDetails, AgentModelsResponse } from "./AgentModels";
 export type { AgentGenerateRequest, AgentGenerateResponse } from "./AgentGenerate";

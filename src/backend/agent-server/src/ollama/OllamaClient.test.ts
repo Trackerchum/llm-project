@@ -76,6 +76,43 @@ describe("OllamaClient", () => {
 		});
 	});
 
+	it("does not list embedding models, which cannot chat", async () => {
+		fetchMock.mockResolvedValue(
+			jsonResponse({
+				models: [
+					{ name: "llama3.1:8b", details: { families: ["llama"] } },
+					{ name: "nomic-embed-text:latest", details: { families: ["nomic-bert"] } },
+					{ name: "custom-embedder", details: { families: ["bert"] } },
+				],
+			}),
+		);
+
+		await expect(client.listModels()).resolves.toMatchObject({ ok: true, models: [{ name: "llama3.1:8b" }] });
+	});
+
+	it("embeds texts", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ embeddings: [[0.1], [0.2]] }));
+
+		await expect(client.embed(["a", "b"], "nomic-embed-text")).resolves.toEqual({
+			ok: true,
+			embeddings: [[0.1], [0.2]],
+		});
+		expect(fetchMock.mock.calls[0][0]).toBe("http://ollama:11434/api/embed");
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+			model: "nomic-embed-text",
+			input: ["a", "b"],
+			truncate: true,
+		});
+	});
+
+	it("reports embedding failures", async () => {
+		fetchMock.mockResolvedValue(new Response('{"error":"model not found"}', { status: 404 }));
+		await expect(client.embed(["a"], "missing")).resolves.toMatchObject({ ok: false, status: 404 });
+
+		fetchMock.mockResolvedValue(jsonResponse({ embeddings: [] }));
+		await expect(client.embed(["a"], "m")).resolves.toMatchObject({ ok: false });
+	});
+
 	it("reports non-2xx responses from listModels", async () => {
 		fetchMock.mockResolvedValue(new Response("boom", { status: 500 }));
 

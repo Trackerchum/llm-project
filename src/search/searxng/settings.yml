@@ -1,0 +1,25 @@
+# SearXNG (metasearch engine) settings for local development. Only the agent-server calls it, through the JSON API,
+# to find pages for web retrieval. Anything not set here keeps SearXNG's defaults.
+# See https://docs.searxng.org/admin/settings/index.html
+use_default_settings: true
+
+general:
+  instance_name: "llm-project search"
+  # Wikipedia, Wikidata and OpenStreetMap refuse to load without a contact URL (their API policies ask for one, and
+  # SearXNG sends it in its User-Agent). Replace this placeholder with a real contact page outside local development.
+  contact_url: "https://example.com/llm-project-dev-contact"
+
+search:
+  safe_search: 1
+  # The agent-server asks for format=json, which SearXNG refuses unless it is listed here.
+  formats:
+    - html
+    - json
+
+server:
+  # UNSAFE!!! For local development only.
+  secret_key: "dev_searxng_secret_change_me"
+  # The rate limiter needs Valkey and is for public instances; this one is only reachable by the agent-server.
+  limiter: false
+  public_instance: false
+  image_proxy: false

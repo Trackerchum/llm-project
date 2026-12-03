@@ -1,6 +1,6 @@
 import { Message, ToolCall } from "../contracts";
 import { logger } from "../logging";
-import { OllamaChatMessage, OllamaClient, OllamaTool } from "../ollama";
+import { OllamaChatMessage, OllamaClient, OllamaModelOptions, OllamaTool } from "../ollama";
 import { AgentError } from "./AgentError";
 import { createDeltaGate, TurnStream } from "./deltaGate";
 import { parsePseudoToolCallFromContent } from "./pseudoToolCalls";
@@ -13,6 +13,7 @@ type RequestAssistantTurnArgs = {
 	/** Mutated: recovery prompts are appended when the model hallucinates a tool call. */
 	messages: Message[];
 	tools: OllamaTool[];
+	modelOptions?: OllamaModelOptions;
 	/** If set, the reply is streamed into it. Text that turns out to be a tool call is held back or discarded. */
 	stream?: TurnStream;
 	signal?: AbortSignal;
@@ -35,6 +36,7 @@ const requestAssistantTurn = async ({
 	model,
 	messages,
 	tools,
+	modelOptions,
 	stream,
 	signal,
 }: RequestAssistantTurnArgs): Promise<AssistantTurn> => {
@@ -42,7 +44,11 @@ const requestAssistantTurn = async ({
 
 	const chat = async (actionName: string): Promise<OllamaChatMessage> => {
 		const response = await logger(actionName, () =>
-			ollama.chat({ messages, tools }, model, gate ? { onDelta: gate.push, signal } : { signal }),
+			ollama.chat(
+				{ messages, tools, ...(modelOptions ? { options: modelOptions } : {}) },
+				model,
+				gate ? { onDelta: gate.push, signal } : { signal },
+			),
 		);
 		if (response.ok === false) {
 			throw new AgentError(response.statusCode, response.error, { body: response.body });
