@@ -162,7 +162,7 @@ Direct ports (optional / debugging):
 | `POST /agent/run/stream` | Same body as `/run`. Streams the run as NDJSON (see Streaming below). |
 | `POST /agent/title` | `{ model, prompt }` → `{ title }`. Short chat title; separate so the caller can run it concurrently with `/run`. |
 | `POST /agent/generate` | `{ model, prompt }` → `{ response }`. Single completion. |
-| `GET /agent/models` | `{ models }`. Models available in Ollama. |
+| `GET /agent/models` | `{ models, details }`. Models available in Ollama: `models` is their names, `details` what Ollama reports about each (parameters, context length, size, quantization, capabilities such as tools or vision). Fields Ollama doesn't report are left out. |
 | `GET /health` | Liveness (no auth). |
 
 The request/response types are in `agent-server/src/contracts` (types only, no dependencies) and are imported by the server through the `@AgentContracts` path alias. That folder is the unit to turn into a package or SDK on extraction.
@@ -201,11 +201,13 @@ MongoDB defaults (development only):
 
 Ollama models are configured in `docker-compose.development.yml` under the `llm-ollama-init` service. The `OLLAMA_MODELS` environment variable controls which models are pulled on startup.
 
-To add a model, append it to the space-delimited list in `OLLAMA_MODELS`, for example:
+To add a model:
 
-`OLLAMA_MODELS: "model-a model-b model-c"`
+1. Append it to the space-delimited list in `OLLAMA_MODELS`, for example `OLLAMA_MODELS: "model-a model-b model-c"`. Use the name and tag from [ollama.com/library](https://ollama.com/library), such as `qwen3:4b`.
+2. Rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls the new models. They then appear in the chat page's model list.
+3. Optionally, describe it for users. The **?** button next to the model list opens a panel describing each model. The facts in it (parameters, context window, size, quantization, what it can do) come from Ollama, so they appear for any model without changes. The "Best for" and "Keep in mind" notes can't come from Ollama, so they are written by hand in `src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts`, keyed by the exact model name and tag. A model with no entry there shows its facts with a link to its page on Ollama instead.
 
-After changing `OLLAMA_MODELS`, rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls newly added models.
+If the panel says a model can't chat (an embedding model, for example), it can't be used from the chat page.
 
 If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight and Ollama data.
 

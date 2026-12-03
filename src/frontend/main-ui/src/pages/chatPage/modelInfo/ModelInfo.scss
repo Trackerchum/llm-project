@@ -1,0 +1,161 @@
+.modelInfoButton {
+	flex: 0 0 auto;
+	width: 2rem;
+	margin-left: 0.25rem;
+	padding: 0;
+	border: 1px solid #000;
+	background: #fff;
+	color: #0f4a85;
+	font-family: inherit;
+	font-weight: 700;
+	cursor: pointer;
+
+	&:hover {
+		background: #edf3fb;
+	}
+}
+
+.modelInfoPopover {
+	width: min(36rem, calc(100vw - 2rem));
+	max-height: min(85vh, 48rem);
+	overflow-y: auto;
+	padding: 1rem 1.25rem;
+	border: 1px solid #c6d5ea;
+	border-radius: 12px;
+	background: #fff;
+	color: #2b3642;
+	box-shadow: 0 12px 40px rgba(15, 35, 60, 0.25);
+	text-align: left;
+
+	&::backdrop {
+		background: rgba(15, 35, 60, 0.25);
+	}
+
+	.modelInfoHeader {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+
+		h2 {
+			margin: 0;
+			font-size: 1.25rem;
+		}
+	}
+
+	.modelInfoClose {
+		flex: 0 0 auto;
+		width: 2rem;
+		height: 2rem;
+		border: 1px solid #dce3ed;
+		border-radius: 8px;
+		background: #f8fafc;
+		color: inherit;
+		font-size: 1.25rem;
+		line-height: 1;
+		cursor: pointer;
+
+		&:hover {
+			background: #edf3fb;
+		}
+	}
+
+	.modelInfoIntro {
+		margin: 0.5rem 0 1rem;
+		color: #4b5866;
+	}
+
+	> ul {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+}
+
+.modelInfoCard {
+	padding: 0.75rem 1rem;
+	border: 1px solid #dce3ed;
+	border-radius: 10px;
+	background: #f8fafc;
+
+	&.selected {
+		border-color: #8db7e8;
+		box-shadow: inset 3px 0 0 #2f80ed;
+	}
+
+	h3 {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0 0 0.5rem;
+		font-size: 1.05rem;
+		overflow-wrap: anywhere;
+	}
+
+	p {
+		margin: 0 0 0.5rem;
+	}
+
+	.modelInfoBadge {
+		padding: 0.1rem 0.5rem;
+		border-radius: 999px;
+		background: #dfefff;
+		color: #0f4a85;
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.modelInfoWarning {
+		padding: 0.4rem 0.6rem;
+		border: 1px solid #f3d38b;
+		border-radius: 8px;
+		background: #fff8e6;
+		color: #5c4300;
+	}
+
+	.modelInfoNoDescription {
+		color: #4b5866;
+		font-style: italic;
+	}
+
+	dl {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 0.25rem 1rem;
+		margin: 0.5rem 0;
+		font-size: 0.9rem;
+
+		> div {
+			display: contents;
+		}
+
+		dt {
+			color: #4b5866;
+		}
+
+		dd {
+			margin: 0;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	a {
+		color: #0f4a85;
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+}
+
+@media (max-width: 480px) {
+	.modelInfoCard dl {
+		grid-template-columns: 1fr;
+
+		dd {
+			margin-bottom: 0.25rem;
+		}
+	}
+}

@@ -6,6 +6,9 @@ import {
 	OllamaError,
 	OllamaGenerateResult,
 	OllamaListModelsResult,
+	OllamaModelInfo,
+	OllamaModelSummary,
+	OllamaShowModelResult,
 	OllamaTool,
 } from "./types";
 
@@ -36,6 +39,51 @@ const toMessage = (err: unknown): string => String(asErrorLike(err).message ?? e
 const toCause = (err: unknown): FailureCause => {
 	const { cause } = asErrorLike(err);
 	return { message: String(cause?.message ?? ""), code: cause?.code };
+};
+
+const asString = (value: unknown): string | undefined =>
+	typeof value === "string" && value.trim().length > 0 ? value : undefined;
+
+const asPositiveNumber = (value: unknown): number | undefined =>
+	typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+
+type OllamaTagsModel = {
+	name?: unknown;
+	size?: unknown;
+	details?: { family?: unknown; parameter_size?: unknown; quantization_level?: unknown };
+};
+
+const toModelSummary = (model: OllamaTagsModel | null | undefined): OllamaModelSummary | undefined => {
+	const name = asString(model?.name);
+	if (!name) {
+		return undefined;
+	}
+	return {
+		name,
+		sizeBytes: asPositiveNumber(model?.size),
+		parameterSize: asString(model?.details?.parameter_size),
+		quantization: asString(model?.details?.quantization_level),
+		family: asString(model?.details?.family),
+	};
+};
+
+type OllamaShowPayload = {
+	model_info?: Record<string, unknown>;
+	capabilities?: unknown;
+};
+
+/** Model facts are keyed by architecture in /api/show, e.g. "llama.context_length". */
+const toModelInfo = (payload: OllamaShowPayload): OllamaModelInfo => {
+	const modelInfo = payload.model_info ?? {};
+	const architecture = asString(modelInfo["general.architecture"]);
+	const capabilities = Array.isArray(payload.capabilities)
+		? payload.capabilities.filter((capability): capability is string => typeof capability === "string")
+		: undefined;
+	return {
+		parameterCount: asPositiveNumber(modelInfo["general.parameter_count"]),
+		contextLength: architecture ? asPositiveNumber(modelInfo[`${architecture}.context_length`]) : undefined,
+		capabilities,
+	};
 };
 
 /** Reassembles a streamed /api/chat response into the shape of a non-streamed one. */
@@ -133,16 +181,40 @@ export class OllamaClient {
 				};
 			}
 
-			const payload = (await response.json()) as {
-				models?: Array<{ name?: string }>;
-			};
+			const payload = (await response.json()) as { models?: OllamaTagsModel[] };
 			const models = Array.isArray(payload.models)
-				? payload.models
-						.map((model) => model?.name)
-						.filter((name): name is string => typeof name === "string" && name.trim().length > 0)
+				? payload.models.map(toModelSummary).filter((model): model is OllamaModelSummary => model !== undefined)
 				: [];
 
 			return { ok: true, models };
+		} catch (err) {
+			return {
+				ok: false,
+				error: toMessage(err),
+				cause: toCause(err),
+			};
+		}
+	};
+
+	/** Details of one installed model: its exact size, context length and capabilities. */
+	showModel = async (model: string): Promise<OllamaShowModelResult> => {
+		try {
+			const response = await fetch(new URL("/api/show", this.endpoint).toString(), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ model }),
+			});
+
+			if (!response.ok) {
+				return {
+					ok: false,
+					error: "ollama_error",
+					status: response.status,
+					body: await response.text(),
+				};
+			}
+
+			return { ok: true, info: toModelInfo((await response.json()) as OllamaShowPayload) };
 		} catch (err) {
 			return {
 				ok: false,

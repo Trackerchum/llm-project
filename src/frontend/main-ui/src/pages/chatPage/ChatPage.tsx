@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChatClient } from "../../fetch";
+import { ModelDetails } from "../../fetch/ChatClient";
 import "./ChatPage.scss";
 import TextInput from "../../components/form/textInput";
 import { useAuth, useNotifications } from "../../globalProvider";
@@ -7,6 +8,7 @@ import LoadingText from "../../components/loadingText";
 import { ChatHistory, Message } from "../../types/chat";
 import Sidebar from "../../components/sidebar";
 import { Guid } from "../../helpers/Guid";
+import ModelInfo from "./modelInfo";
 
 const chatClient = new ChatClient();
 const newChatText = "New Chat";
@@ -34,6 +36,7 @@ const ChatPage = () => {
 	const [isSubmittingPrompt, setIsSubmittingPrompt] = useState(false);
 	const [promptText, setPromptText] = useState("");
 	const [availableModels, setAvailableModels] = useState<string[]>([]);
+	const [modelDetails, setModelDetails] = useState<ModelDetails[]>([]);
 	const [selectedModel, setSelectedModel] = useState("");
 	const [chatHistories, setChatHistories] = useState<Array<ChatHistory>>([]);
 	const [stateActiveChatId, setStateActiveChatId] = useState("");
@@ -73,6 +76,7 @@ const ChatPage = () => {
 				}
 
 				setAvailableModels(response.data.models);
+				setModelDetails(response.data.details ?? []);
 				if (response.data.models.length > 0) {
 					setSelectedModel(response.data.models[0]);
 				}
@@ -518,6 +522,11 @@ const ChatPage = () => {
 														<option value="">No models found</option>
 													)}
 												</select>
+												<ModelInfo
+													models={availableModels}
+													details={modelDetails}
+													selectedModel={selectedModel}
+												/>
 												{isSubmittingPrompt && (
 													<button
 														type="button"
