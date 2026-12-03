@@ -13,11 +13,39 @@ describe("OllamaClient", () => {
 		global.fetch = fetchMock as unknown as typeof fetch;
 	});
 
+	/** Answers /api/tags with `names`, and /api/show with whatever `show` gives for that model. */
+	const mockOllama = (names: Array<string | undefined>, show: (model: string) => Response | Promise<Response>) =>
+		fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+			if (url.endsWith("/api/tags")) {
+				return jsonResponse({ models: names.map((name) => (name === undefined ? {} : { name })) });
+			}
+			return show(JSON.parse(String(init?.body)).model);
+		});
+
 	it("lists model names, dropping blanks", async () => {
-		fetchMock.mockResolvedValue(jsonResponse({ models: [{ name: "a" }, { name: " " }, {}, { name: "b" }] }));
+		mockOllama(["a", " ", undefined, "b"], () => jsonResponse({ capabilities: ["completion"] }));
 
 		await expect(client.listModels()).resolves.toEqual({ ok: true, models: ["a", "b"] });
 		expect(fetchMock.mock.calls[0][0]).toBe("http://ollama:11434/api/tags");
+	});
+
+	it("leaves out models that can't chat, such as embedding models", async () => {
+		mockOllama(["nomic-embed-text:latest", "llama3.2:1b"], (model) =>
+			jsonResponse({ capabilities: model.startsWith("nomic") ? ["embedding"] : ["completion", "tools"] }),
+		);
+
+		await expect(client.listModels()).resolves.toEqual({ ok: true, models: ["llama3.2:1b"] });
+		expect(fetchMock).toHaveBeenCalledWith("http://ollama:11434/api/show", expect.objectContaining({ method: "POST" }));
+	});
+
+	it("keeps models whose capabilities Ollama can't report", async () => {
+		mockOllama(["old", "broken", "down"], (model) => {
+			if (model === "old") return jsonResponse({});
+			if (model === "broken") return new Response("nope", { status: 500 });
+			throw new Error("fetch failed");
+		});
+
+		await expect(client.listModels()).resolves.toEqual({ ok: true, models: ["old", "broken", "down"] });
 	});
 
 	it("reports non-2xx responses from listModels", async () => {

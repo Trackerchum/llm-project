@@ -136,19 +136,41 @@ export class OllamaClient {
 			const payload = (await response.json()) as {
 				models?: Array<{ name?: string }>;
 			};
-			const models = Array.isArray(payload.models)
+			const names = Array.isArray(payload.models)
 				? payload.models
 						.map((model) => model?.name)
 						.filter((name): name is string => typeof name === "string" && name.trim().length > 0)
 				: [];
+			const canChat = await Promise.all(names.map((name) => this.canChat(name)));
 
-			return { ok: true, models };
+			return { ok: true, models: names.filter((_, i) => canChat[i]) };
 		} catch (err) {
 			return {
 				ok: false,
 				error: toMessage(err),
 				cause: toCause(err),
 			};
+		}
+	};
+
+	/**
+	 * Whether a model can generate text, so it can be chatted with. Embedding-only models such as nomic-embed-text
+	 * report only "embedding". If Ollama gives no answer (an older version, or the request fails), assume it can.
+	 */
+	private canChat = async (model: string): Promise<boolean> => {
+		try {
+			const response = await fetch(new URL("/api/show", this.endpoint).toString(), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ model }),
+			});
+			if (!response.ok) {
+				return true;
+			}
+			const { capabilities } = (await response.json()) as { capabilities?: unknown };
+			return !Array.isArray(capabilities) || capabilities.includes("completion");
+		} catch {
+			return true;
 		}
 	};
 
