@@ -1,6 +1,6 @@
 import { Message } from "../../contracts";
 import { logger } from "../../logging";
-import { OllamaClient, OllamaModelOptions } from "../../ollama";
+import { OllamaClient, OllamaModelOptions, OllamaTool } from "../../ollama";
 import { extractBalancedObject } from "../pseudoToolCalls";
 
 type WebSearchPlan = { search: boolean; queries: string[] };
@@ -8,8 +8,10 @@ type WebSearchPlan = { search: boolean; queries: string[] };
 type PlanWebSearchArgs = {
 	ollama: Pick<OllamaClient, "chat">;
 	model: string;
-	/** The conversation, ending with the user message to answer. */
+	/** The conversation as the model will see it (system prompt first), ending with the user message to answer. */
 	messages: Message[];
+	/** The tools the model will be offered for its answer. Sent here too so both requests share a prompt prefix. */
+	tools: OllamaTool[];
 	/** "always" searches even if the model thinks it is unnecessary (the model still writes the queries). */
 	mode: "auto" | "always";
 	today: string;
@@ -19,8 +21,6 @@ type PlanWebSearchArgs = {
 
 const MAX_QUERIES = 3;
 const MAX_QUERY_LENGTH = 200;
-const HISTORY_MESSAGES = 6;
-const HISTORY_MESSAGE_CHARS = 600;
 
 const PLAN_SCHEMA = {
 	type: "object",
@@ -31,41 +31,24 @@ const PLAN_SCHEMA = {
 	required: ["search", "queries"],
 };
 
-const buildPlannerPrompt = (today: string) =>
-	"You decide whether answering the user's latest message needs a web search, and if so you write the search queries. " +
-	`Today's date is ${today}.\n\n` +
-	"Search when the answer depends on facts that are recent or change over time (news, events, prices, releases, " +
-	"versions, sports results, weather, who currently holds a role), facts that are specific or niche (a particular " +
-	"product, company, person, place, paper, statistic or quote), or when the user asks you to look something up, " +
-	"check something, or give sources. " +
-	"Do not search for greetings or small talk, opinions, creative writing, maths, coding help, rewriting or " +
-	"summarising text the user provided, or well-known general knowledge that does not change.\n\n" +
-	`Write at most ${MAX_QUERIES} queries, each short like something typed into a search engine. Each query must make ` +
-	'sense on its own without the conversation: replace words like "it", "they" or "that one" with what they refer ' +
-	"to. Include the year when the question is about something recent.\n\n" +
-	'Reply with JSON only, for example {"search": true, "queries": ["..."]} or {"search": false, "queries": []}.';
-
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-/** The conversation as plain text for the planner: recent user messages and assistant answers only. */
-const describeConversation = (messages: Message[], latest: string): string => {
-	const history = messages
-		.filter(
-			(message) =>
-				message.role === "user" ||
-				(message.role === "assistant" && message.content.trim() && !message.tool_calls?.length),
-		)
-		.slice(-HISTORY_MESSAGES - 1, -1)
-		.map(
-			(message) =>
-				`${message.role === "user" ? "User" : "Assistant"}: ${truncate(message.content, HISTORY_MESSAGE_CHARS)}`,
-		);
-
-	return [
-		history.length ? `Conversation so far:\n${history.join("\n")}\n` : "",
-		`Latest user message:\n${truncate(latest, 2000)}`,
+/**
+ * Replaces the latest user message: asks for a search plan for it instead of an answer. Kept short on purpose: the
+ * model reads it on every message, and on a CPU every token of it adds noticeable delay.
+ */
+const buildPlannerRequest = (today: string, latest: string) =>
+	[
+		`Do not answer the message below yet. Decide if answering it needs a web search. Today is ${today}.`,
+		"Search for: recent or changing facts (news, prices, releases, versions, results, weather, ages, who holds a " +
+			"role), specific people, products, companies or places, and requests to look something up or give sources.",
+		"Do not search for: small talk, opinions, creative writing, maths, code, text from this conversation, or " +
+			"stable general knowledge.",
+		`Queries: at most ${MAX_QUERIES}, short, each understandable without the conversation (names instead of "he", ` +
+			'"it", "that"), with the year if about something recent.',
+		'Reply with JSON only: {"search": true, "queries": ["..."]} or {"search": false, "queries": []}',
+		`Message: ${truncate(latest, 4000)}`,
 	].join("\n");
-};
 
 /** Reads the planner's reply, tolerating text around the JSON. Returns null if it cannot be understood. */
 const parsePlan = (content: string): WebSearchPlan | null => {
@@ -81,7 +64,8 @@ const parsePlan = (content: string): WebSearchPlan | null => {
 			? value.queries
 					.filter((query): query is string => typeof query === "string")
 					.map((query) => query.replace(/\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH))
-					.filter(Boolean)
+					// Small models sometimes emit fragments such as a bare year as a query of its own.
+					.filter((query) => /[a-z]{2}/i.test(query))
 			: [];
 		return { search, queries: [...new Set(queries)].slice(0, MAX_QUERIES) };
 	} catch {
@@ -89,32 +73,41 @@ const parsePlan = (content: string): WebSearchPlan | null => {
 	}
 };
 
-const latestUserMessage = (messages: Message[]): string | null => {
+/** The index of the latest user message, or -1. */
+const lastUserIndex = (messages: Message[]): number => {
 	for (let index = messages.length - 1; index >= 0; index--) {
 		if (messages[index].role === "user") {
-			return messages[index].content;
+			return index;
 		}
 	}
-	return null;
+	return -1;
 };
 
 /**
  * Asks the model whether the latest user message needs a web search and, if so, for standalone search queries
- * (resolving references to earlier messages). Uses Ollama's structured output so even small models reply with
- * parseable JSON. Never throws for a bad reply: without a usable plan it does not search (in "auto" mode) or
- * searches for the user's message as written (in "always" mode).
+ * (resolving references to earlier messages). Uses Ollama's structured output so the reply is parseable JSON.
+ * Never throws for a bad reply: without a usable plan it does not search (in "auto" mode) or searches for the
+ * user's message as written (in "always" mode).
+ *
+ * The request is the conversation exactly as the answer request will send it (same system prompt, history, tools
+ * and model options), with only the latest message swapped for the planning instructions. Ollama reuses the
+ * evaluated prompt prefix between consecutive requests, so planning costs little more than reading the latest
+ * message, and the answer request then reuses the same prefix. A planner with its own prompt would make Ollama
+ * re-read the whole conversation for every answer.
  */
 const planWebSearch = async ({
 	ollama,
 	model,
 	messages,
+	tools,
 	mode,
 	today,
 	modelOptions,
 	signal,
 }: PlanWebSearchArgs): Promise<WebSearchPlan> => {
-	const latest = latestUserMessage(messages);
-	if (!latest?.trim()) {
+	const latestIndex = lastUserIndex(messages);
+	const latest = latestIndex === -1 ? "" : messages[latestIndex].content;
+	if (!latest.trim()) {
 		return { search: false, queries: [] };
 	}
 	const fallbackQuery = truncate(latest.replace(/\s+/g, " ").trim(), MAX_QUERY_LENGTH);
@@ -123,9 +116,10 @@ const planWebSearch = async ({
 		ollama.chat(
 			{
 				messages: [
-					{ role: "system", content: buildPlannerPrompt(today) },
-					{ role: "user", content: describeConversation(messages, latest) },
+					...messages.slice(0, latestIndex),
+					{ role: "user", content: buildPlannerRequest(today, latest) },
 				],
+				tools,
 				format: PLAN_SCHEMA,
 				options: { ...modelOptions, temperature: 0 },
 			},
@@ -147,4 +141,4 @@ const planWebSearch = async ({
 	return { search: true, queries: plan.queries.length ? plan.queries : [fallbackQuery] };
 };
 
-export { planWebSearch, parsePlan, buildPlannerPrompt, latestUserMessage, type WebSearchPlan };
+export { planWebSearch, parsePlan, buildPlannerRequest, lastUserIndex, type WebSearchPlan };

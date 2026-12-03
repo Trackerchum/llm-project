@@ -1,4 +1,4 @@
-import { AgentRunProgressEvent, AgentRunRequest, AgentRunSuccess, McpServerConfig, Message } from "../contracts";
+import { AgentRunProgressEvent, AgentRunRequest, AgentRunSuccess, McpServerConfig } from "../contracts";
 import { mcpToOllamaTools, OllamaClient, OllamaModelOptions } from "../ollama";
 import { WebRetriever } from "../rag";
 import { TurnStream } from "./deltaGate";
@@ -6,6 +6,7 @@ import { createMcpToolbox, emptyToolbox, McpToolbox } from "./mcpToolbox";
 import { requestAssistantTurn } from "./requestAssistantTurn";
 import { ensureSystemPrompt } from "./systemPrompt";
 import { formatSourceList } from "./webSearch/citeSources";
+import { lastUserIndex } from "./webSearch/planWebSearch";
 import { searchTheWeb } from "./webSearch/searchTheWeb";
 
 /** After this many rounds of tool calls the model is told to answer with what it has and tools are withdrawn. */
@@ -32,15 +33,6 @@ type RunAgentOptions = {
 	signal?: AbortSignal;
 };
 
-const lastIndexOfUserMessage = (messages: Message[]): number => {
-	for (let index = messages.length - 1; index >= 0; index--) {
-		if (messages[index].role === "user") {
-			return index;
-		}
-	}
-	return -1;
-};
-
 /**
  * Runs the agent: optionally search the web and put the most relevant passages in front of the model, then loop:
  * ask the model, run any tools it calls (via MCP), feed results back, repeat until it answers. Stateless: everything
@@ -65,10 +57,12 @@ const runAgent = async (
 	const toolbox = mcpServers.length ? await openToolbox(mcpServers) : emptyToolbox;
 
 	try {
+		let tools = mcpToOllamaTools(toolbox.tools);
 		const webSearch = await searchTheWeb({
 			ollama,
 			model: request.model,
 			messages,
+			tools,
 			mode: request.webSearch ?? "auto",
 			retriever: deps.webRetriever,
 			modelOptions,
@@ -77,7 +71,7 @@ const runAgent = async (
 		});
 
 		// The model sees the question with the search results; the transcript keeps the question as asked.
-		const questionIndex = lastIndexOfUserMessage(messages);
+		const questionIndex = lastUserIndex(messages);
 		const question = messages[questionIndex];
 		if (webSearch) {
 			messages[questionIndex] = { role: "user", content: webSearch.augmentedQuestion };
@@ -94,7 +88,6 @@ const runAgent = async (
 			return { ok: true, response, messages };
 		};
 
-		let tools = mcpToOllamaTools(toolbox.tools);
 		let toolsWithdrawn = false;
 		let toolRounds = 0;
 

@@ -1,13 +1,16 @@
 import { AgentRunProgressEvent, Message, WebSearchMode } from "../../contracts";
-import { OllamaClient, OllamaModelOptions } from "../../ollama";
+import { OllamaClient, OllamaModelOptions, OllamaTool } from "../../ollama";
 import { RetrievedContext, Source, WebRetriever } from "../../rag";
 import { augmentWithResults } from "./augmentWithResults";
-import { latestUserMessage, planWebSearch } from "./planWebSearch";
+import { lastUserIndex, planWebSearch } from "./planWebSearch";
 
 type SearchTheWebArgs = {
 	ollama: Pick<OllamaClient, "chat">;
 	model: string;
+	/** The conversation as the model will see it, ending with the user message to answer. */
 	messages: Message[];
+	/** The tools the model will be offered (the planner sends them too, to share the answer's prompt prefix). */
+	tools: OllamaTool[];
 	mode: WebSearchMode;
 	retriever?: WebRetriever;
 	modelOptions?: OllamaModelOptions;
@@ -41,6 +44,7 @@ const searchTheWeb = async ({
 	ollama,
 	model,
 	messages,
+	tools,
 	mode,
 	retriever,
 	modelOptions,
@@ -48,13 +52,13 @@ const searchTheWeb = async ({
 	signal,
 	now = new Date(),
 }: SearchTheWebArgs): Promise<WebSearchOutcome | null> => {
-	const question = latestUserMessage(messages);
+	const question = messages[lastUserIndex(messages)]?.content;
 	if (mode === "off" || !retriever || !question) {
 		return null;
 	}
 
 	const today = formatToday(now);
-	const plan = await planWebSearch({ ollama, model, messages, mode, today, modelOptions, signal });
+	const plan = await planWebSearch({ ollama, model, messages, tools, mode, today, modelOptions, signal });
 	if (!plan.search) {
 		return null;
 	}

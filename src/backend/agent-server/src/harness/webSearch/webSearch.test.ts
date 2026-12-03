@@ -17,14 +17,14 @@ const sources = [
 
 describe("parsePlan", () => {
 	it("reads the plan, tolerating text around the JSON", () => {
-		expect(parsePlan('Sure: {"search": true, "queries": ["a", " b  c ", "a", ""]} done')).toEqual({
+		expect(parsePlan('Sure: {"search": true, "queries": ["ab", " cd  ef ", "ab", "", "2026"]} done')).toEqual({
 			search: true,
-			queries: ["a", "b c"],
+			queries: ["ab", "cd ef"],
 		});
 	});
 
 	it("caps the number of queries", () => {
-		expect(parsePlan('{"search": true, "queries": ["1", "2", "3", "4"]}')?.queries).toEqual(["1", "2", "3"]);
+		expect(parsePlan('{"search": true, "queries": ["aa", "bb", "cc", "dd"]}')?.queries).toEqual(["aa", "bb", "cc"]);
 	});
 
 	it("returns null for a reply that is not a plan", () => {
@@ -41,27 +41,39 @@ describe("planWebSearch", () => {
 		{ role: "assistant", content: "Spain won it." },
 		{ role: "user", content: "Who was their captain?" },
 	];
+	const tools = [{ type: "function" as const, function: { name: "getDate" } }];
 	const plan = (reply: unknown, mode: "auto" | "always" = "auto") => {
 		const chat = jest.fn().mockResolvedValue(reply);
 		return {
 			chat,
-			result: planWebSearch({ ollama: { chat }, model: "m", messages, mode, today: "Thursday, 3 December 2026" }),
+			result: planWebSearch({
+				ollama: { chat },
+				model: "m",
+				messages,
+				tools,
+				mode,
+				today: "Thursday, 3 December 2026",
+				modelOptions: { num_ctx: 8192 },
+			}),
 		};
 	};
 
-	it("asks the model with a JSON schema and the recent conversation", async () => {
+	it("asks with a JSON schema, sending the conversation as the answer will (to share its prompt prefix)", async () => {
 		const { chat, result } = plan(chatReply('{"search": true, "queries": ["Spain 2026 world cup captain"]}'));
 
 		await expect(result).resolves.toEqual({ search: true, queries: ["Spain 2026 world cup captain"] });
 		const [request, model] = chat.mock.calls[0];
 		expect(model).toBe("m");
 		expect(request.format).toMatchObject({ type: "object", required: ["search", "queries"] });
-		expect(request.options).toEqual({ temperature: 0 });
-		expect(request.messages[0].content).toContain("Thursday, 3 December 2026");
-		expect(request.messages[1].content).toBe(
-			"Conversation so far:\nUser: Who won the 2026 world cup?\nAssistant: Spain won it.\n\n" +
-				"Latest user message:\nWho was their captain?",
-		);
+		expect(request.options).toEqual({ num_ctx: 8192, temperature: 0 });
+		expect(request.tools).toBe(tools);
+		// Everything before the latest message is unchanged; the latest message becomes the planning request.
+		expect(request.messages.slice(0, 4)).toEqual(messages.slice(0, 4));
+		expect(request.messages).toHaveLength(5);
+		const planning = request.messages[4];
+		expect(planning.role).toBe("user");
+		expect(planning.content).toContain("Today is Thursday, 3 December 2026.");
+		expect(planning.content.endsWith("Message: Who was their captain?")).toBe(true);
 	});
 
 	it("does not search when the model says no, unless the mode is always", async () => {
