@@ -13,11 +13,67 @@ describe("OllamaClient", () => {
 		global.fetch = fetchMock as unknown as typeof fetch;
 	});
 
-	it("lists model names, dropping blanks", async () => {
-		fetchMock.mockResolvedValue(jsonResponse({ models: [{ name: "a" }, { name: " " }, {}, { name: "b" }] }));
+	it("lists models with their details, dropping blank names", async () => {
+		fetchMock.mockResolvedValue(
+			jsonResponse({
+				models: [
+					{
+						name: "a",
+						size: 1321098329,
+						details: { family: "llama", parameter_size: "1.2B", quantization_level: "Q8_0" },
+					},
+					{ name: " " },
+					{},
+					{ name: "b", size: "big", details: { parameter_size: "" } },
+				],
+			}),
+		);
 
-		await expect(client.listModels()).resolves.toEqual({ ok: true, models: ["a", "b"] });
+		await expect(client.listModels()).resolves.toEqual({
+			ok: true,
+			models: [
+				{ name: "a", sizeBytes: 1321098329, parameterSize: "1.2B", quantization: "Q8_0", family: "llama" },
+				{ name: "b" },
+			],
+		});
 		expect(fetchMock.mock.calls[0][0]).toBe("http://ollama:11434/api/tags");
+	});
+
+	it("shows a model's parameter count, context length and capabilities", async () => {
+		fetchMock.mockResolvedValue(
+			jsonResponse({
+				capabilities: ["completion", "tools", 3],
+				model_info: {
+					"general.architecture": "llama",
+					"general.parameter_count": 1235814432,
+					"llama.context_length": 131072,
+				},
+			}),
+		);
+
+		await expect(client.showModel("a")).resolves.toEqual({
+			ok: true,
+			info: { parameterCount: 1235814432, contextLength: 131072, capabilities: ["completion", "tools"] },
+		});
+		expect(fetchMock.mock.calls[0][0]).toBe("http://ollama:11434/api/show");
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ model: "a" });
+	});
+
+	it("shows what it can when /api/show leaves things out", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ model_info: { "llama.context_length": 4096 } }));
+
+		await expect(client.showModel("a")).resolves.toEqual({ ok: true, info: {} });
+	});
+
+	it("reports failures from showModel", async () => {
+		fetchMock.mockResolvedValue(new Response("model not found", { status: 404 }));
+
+		await expect(client.showModel("a")).resolves.toEqual({
+			ok: false,
+			error: "ollama_error",
+			status: 404,
+			body: "model not found",
+		});
 	});
 
 	it("reports non-2xx responses from listModels", async () => {

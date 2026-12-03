@@ -8,5 +8,8 @@ export type {
 	OllamaError,
 	OllamaGenerateResult,
 	OllamaListModelsResult,
+	OllamaModelInfo,
+	OllamaModelSummary,
+	OllamaShowModelResult,
 	OllamaTool,
 } from "./types";

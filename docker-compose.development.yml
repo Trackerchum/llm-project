@@ -231,6 +231,7 @@ services:
     restart: "no"
     environment:
       OLLAMA_HOST: "http://llm-ollama:11434"
+      # Describe new models for the chat page in src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts
       OLLAMA_MODELS: "llama3.2:1b llama3.1:8b"
     volumes:
       - ollama_data:/root/.ollama
