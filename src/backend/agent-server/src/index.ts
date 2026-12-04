@@ -1,13 +1,12 @@
+// First: sets up telemetry (and loads .env) before anything that serves or makes HTTP requests is loaded.
+import "./instrumentation";
 import express from "express";
-import * as dotenv from "dotenv";
 import { AgentController, HealthController } from "./controllers";
 import { getConfig } from "./config";
 import { requireAgentToken } from "./middleware/requireAgentToken";
 import { OllamaClient } from "./ollama";
 import { createWebRetrieverFromConfig } from "./rag/createWebRetrieverFromConfig";
-import { log } from "./telemetry";
-
-dotenv.config();
+import { getTelemetry, log } from "./telemetry";
 
 const config = getConfig();
 
@@ -37,7 +36,10 @@ const httpServer = app.listen(config.port, () => {
 
 const shutdown = (signal: NodeJS.Signals) => {
 	log.info("Shutting down", { signal });
-	httpServer.close(() => process.exit(0));
+	httpServer.close(() => {
+		// Send any spans still buffered before exiting.
+		void (getTelemetry().shutdown?.() ?? Promise.resolve()).finally(() => process.exit(0));
+	});
 	setTimeout(() => process.exit(1), 10000).unref();
 };
 
