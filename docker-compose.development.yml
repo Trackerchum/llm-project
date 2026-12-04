@@ -230,6 +230,21 @@ services:
     networks:
       - agent-backends
 
+  # Local trace viewer: an OpenTelemetry collector, Tempo (traces), Prometheus, Loki and Grafana in one container.
+  # The backend servers send it traces over OTLP/HTTP on port 4318 (their OTEL_EXPORTER_OTLP_ENDPOINT).
+  # Grafana is on http://localhost:3001 (3000 is the frontend). See README: Logging and tracing.
+  observability-lgtm:
+    image: grafana/otel-lgtm:0.42.0
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    volumes:
+      - lgtm_data:/data
+    # It joins only networks the backend servers are already on, so it opens no new path between them.
+    networks:
+      - server
+      - agent
+
   # Metasearch engine the agent-server uses for web retrieval (no published port).
   search-searxng:
     image: searxng/searxng:2026.11.17-b99cf7496
@@ -281,3 +296,4 @@ volumes:
   mongo_data:
   redisinsight_data:
   ollama_data:
+  lgtm_data:
