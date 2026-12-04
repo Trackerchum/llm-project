@@ -231,4 +231,20 @@ describe("parseLiteResults", () => {
 			{ title: "Other", url: "https://other.com/", snippet: "Second." },
 		]);
 	});
+
+	it("skips ads, keeping each result's own snippet", () => {
+		const page = `<table>
+			<tr class="result-sponsored"><td><a rel="nofollow" href="//duckduckgo.com/y.js?ad_domain=amazon.co.uk&amp;ad_provider=bingv7aa&amp;ad_type=txad&amp;u3=https%3A%2F%2Fwww.bing.com%2Faclick" class='result-link'>Amazon.co.uk : pc games new releases</a></td></tr>
+			<tr class="result-sponsored"><td class='result-snippet'>Buy now.</td></tr>
+			<tr><td><a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.ign.com%2Farticles%2Fbest&amp;rut=x" class='result-link'>The Best Games of 2026</a></td></tr>
+			<tr><td class='result-snippet'>Our picks.</td></tr>
+			<tr><td><a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fduckduckgo.com%2Fabout&amp;rut=x" class='result-link'>About DuckDuckGo</a></td></tr>
+			<tr><td class='result-snippet'>Privacy, simplified.</td></tr>
+		</table>`;
+
+		expect(parseLiteResults(page)).toEqual([
+			{ title: "The Best Games of 2026", url: "https://www.ign.com/articles/best", snippet: "Our picks." },
+			{ title: "About DuckDuckGo", url: "https://duckduckgo.com/about", snippet: "Privacy, simplified." },
+		]);
+	});
 });
