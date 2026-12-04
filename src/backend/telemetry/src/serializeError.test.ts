@@ -3,7 +3,7 @@ import { isAbortError, serializeError } from "./serializeError";
 describe("serializeError", () => {
 	it("keeps an error's type, message, code, stack and cause", () => {
 		const cause = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
-		const error = new TypeError("fetch failed", { cause });
+		const error = Object.assign(new TypeError("fetch failed"), { cause });
 
 		const serialized = serializeError(error);
 

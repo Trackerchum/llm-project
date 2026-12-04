@@ -1,5 +1,5 @@
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { InMemorySpanExporter } from "@opentelemetry/sdk-trace";
+import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
 import { createLogger } from "./createLogger";
 import { createMeasure } from "./createMeasure";
 import { captureLogs } from "./testing";
@@ -82,7 +82,7 @@ describe("createMeasure", () => {
 	});
 
 	it("nests operations measured inside another one", async () => {
-		await measure("Web retrieval", () => measure("Web search (searxng)", async () => []));
+		await measure("Web retrieval", () => measure("Web search (searxng)", async (): Promise<string[]> => []));
 
 		const [inner, outer] = exporter.getFinishedSpans();
 		expect(inner.parentSpanContext?.spanId).toBe(outer.spanContext().spanId);
@@ -90,7 +90,7 @@ describe("createMeasure", () => {
 	});
 
 	it("leaves out attributes that are undefined", async () => {
-		await measure("Agent run", async () => null, { model: undefined, stream: true });
+		await measure("Agent run", async (): Promise<null> => null, { model: undefined, stream: true });
 
 		expect(exporter.getFinishedSpans()[0].attributes).toEqual({ stream: true });
 		expect(logs.records[0]).not.toHaveProperty("model");

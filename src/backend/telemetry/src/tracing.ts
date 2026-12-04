@@ -1,12 +1,11 @@
 import { context, propagation, trace } from "@opentelemetry/api";
-import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { CompositePropagator, W3CBaggagePropagator, W3CTraceContextPropagator } from "@opentelemetry/core";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
 import { resourceFromAttributes } from "@opentelemetry/resources";
-import { BatchSpanProcessor, SimpleSpanProcessor, SpanExporter, TracerProvider } from "@opentelemetry/sdk-trace";
+import { BatchSpanProcessor, SimpleSpanProcessor, SpanExporter } from "@opentelemetry/sdk-trace-base";
+import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from "@opentelemetry/semantic-conventions";
 
 export type TracingOptions = {
@@ -63,23 +62,17 @@ export const startTracing = ({
 	exporter,
 	traceRequestsTo = isInternalHost,
 }: TracingOptions): Tracing => {
-	context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
-	propagation.setGlobalPropagator(
-		new CompositePropagator({ propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()] }),
-	);
-
-	const provider = new TracerProvider({
+	const provider = new NodeTracerProvider({
 		resource: resourceFromAttributes({
 			[ATTR_SERVICE_NAME]: serviceName,
 			...(serviceVersion ? { [ATTR_SERVICE_VERSION]: serviceVersion } : {}),
 		}),
 		spanProcessors: [
-			exporter
-				? new SimpleSpanProcessor({ exporter })
-				: new BatchSpanProcessor({ exporter: new OTLPTraceExporter() }),
+			exporter ? new SimpleSpanProcessor(exporter) : new BatchSpanProcessor(new OTLPTraceExporter()),
 		],
 	});
-	trace.setGlobalTracerProvider(provider);
+	// Also registers an AsyncLocalStorage context manager and the W3C trace-context and baggage propagators.
+	provider.register();
 
 	const unregister = registerInstrumentations({
 		tracerProvider: provider,
