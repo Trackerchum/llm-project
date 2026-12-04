@@ -142,8 +142,10 @@ The agent server sits on its own `agent` network shared only with the server, an
 NGINX (recommended): http://localhost
 - Frontend: http://localhost/
 - API: http://localhost/api/
-- MCP: http://localhost/api/mcp/
+- MCP: http://localhost/api/mcp
 - Identity: http://localhost/api/user/
+
+NGINX strips `/api` and passes the rest of the path on unchanged, so a service's routes are the same through the proxy as on its own port: `http://localhost/api/mcp` is the MCP server's `/mcp`, and `http://localhost/api/user/login` is the identity server's `/user/login`. The first path segment picks the service, and anything not routed elsewhere goes to the API server. The config is `src/proxy/nginx/default.development.conf`.
 
 Direct ports (optional / debugging):
 - Frontend dev server: http://localhost:3000
