@@ -33,7 +33,7 @@ const readAnonymousSessionId = (req: Request): string | undefined => {
 export const anonymousSessionCookieOptions = (req: Request) => ({
 	httpOnly: true,
 	sameSite: "lax" as const,
-	secure: req.secure || req.headers["x-forwarded-proto"] === "https",
+	secure: req.secure,
 	path: "/",
 });
 
