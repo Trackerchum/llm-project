@@ -7,6 +7,9 @@ import { ChatController, ChatHistoryController, GenerateController, HomeControll
 dotenv.config();
 
 const app = express();
+// Requests arrive through the NGINX proxy on a private Docker network. Trust its X-Forwarded-* headers so req.ip and
+// req.secure describe the client, not the proxy.
+app.set("trust proxy", "loopback, linklocal, uniquelocal");
 app.use(express.json());
 
 const port = parseInt(process.env.API_PORT, 10);
