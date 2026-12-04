@@ -9,6 +9,7 @@ import { ChatHistory, Message } from "../../types/chat";
 import Sidebar from "../../components/sidebar";
 import { Guid } from "../../helpers/Guid";
 import ModelInfo from "./modelInfo";
+import MessageText from "./messageText";
 
 const chatClient = new ChatClient();
 const newChatText = "New Chat";
@@ -485,19 +486,25 @@ const ChatPage = () => {
 									>
 										{activeChat?.messages.map((message, n) => (
 											// Messages are only ever appended, so the index is a stable key.
-											<p key={`${activeChat.id}-${n}`} className={message.host}>
-												{message.text}
-											</p>
+											<div key={`${activeChat.id}-${n}`} className={`message ${message.host}`}>
+												{message.host === "assistant" ? (
+													<MessageText text={message.text} />
+												) : (
+													message.text
+												)}
+											</div>
 										))}
 										{activeStreamingReply &&
 											(activeStreamingReply.text ? (
-												<p className="assistant streaming">{activeStreamingReply.text}</p>
+												<div className="message assistant streaming">
+													<MessageText text={activeStreamingReply.text} />
+												</div>
 											) : (
-												<p className="assistant loadingMessage">
+												<div className="message assistant loadingMessage">
 													<LoadingText
 														text={activeStreamingReply.activity ?? "Assistant is thinking"}
 													/>
-												</p>
+												</div>
 											))}
 									</div>
 								)}

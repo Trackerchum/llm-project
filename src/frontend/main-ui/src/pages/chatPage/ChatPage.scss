@@ -47,7 +47,9 @@
 			max-height: none;
 			justify-content: flex-start;
 
-			p {
+			.message {
+				// Messages are divs, since a source list can't go in a <p>; keep the spacing a <p> had.
+				margin: 1em 0;
 				padding: 5px 10px;
 				border-radius: 10px;
 				width: fit-content;
