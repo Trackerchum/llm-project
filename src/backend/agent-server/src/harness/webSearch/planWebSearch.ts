@@ -1,5 +1,5 @@
 import { Message } from "../../contracts";
-import { logger } from "../../logging";
+import { log, measure } from "../../telemetry";
 import { OllamaClient, OllamaModelOptions, OllamaTool } from "../../ollama";
 import { extractBalancedObject } from "../pseudoToolCalls";
 
@@ -112,7 +112,7 @@ const planWebSearch = async ({
 	}
 	const fallbackQuery = truncate(latest.replace(/\s+/g, " ").trim(), MAX_QUERY_LENGTH);
 
-	const response = await logger("Ollama chat web search plan", () =>
+	const response = await measure("Ollama chat web search plan", () =>
 		ollama.chat(
 			{
 				messages: [
@@ -130,7 +130,7 @@ const planWebSearch = async ({
 
 	const plan = response.ok ? parsePlan(response.response.message.content ?? "") : null;
 	if (!plan) {
-		console.warn(JSON.stringify({ action_name: "Web search plan unreadable", mode }));
+		log.warn("Web search plan unreadable", { mode });
 		return mode === "always" ? { search: true, queries: [fallbackQuery] } : { search: false, queries: [] };
 	}
 

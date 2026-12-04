@@ -1,6 +1,7 @@
 import { AgentRunProgressEvent, Message, WebSearchMode } from "../../contracts";
 import { OllamaClient, OllamaModelOptions, OllamaTool } from "../../ollama";
 import { RetrievedContext, WebRetriever } from "../../rag";
+import { log } from "../../telemetry";
 import { augmentWithResults } from "./augmentWithResults";
 import { lastUserIndex, planWebSearch } from "./planWebSearch";
 
@@ -71,9 +72,7 @@ const searchTheWeb = async ({
 		context = await retriever.retrieve(plan.queries, question, signal);
 	} catch (error) {
 		signal?.throwIfAborted();
-		console.error(
-			JSON.stringify({ action_name: "Web search failed", reason: String((error as Error)?.message ?? error) }),
-		);
+		log.error("Web search failed", { query_count: plan.queries.length }, error);
 		context = { queries: plan.queries, sources: [], passages: [] };
 	}
 	onEvent?.({

@@ -1,6 +1,7 @@
 import { Express, Response } from "express";
 import { AgentErrorResponse, AgentRunRequest, AgentRunStreamEvent } from "../../contracts";
 import { AgentError, generateText, generateTitle, listModels, OllamaOps, runAgent, RunAgentDeps } from "../../harness";
+import { log } from "../../telemetry";
 import { Controller } from "../Controller";
 import { validatePromptRequest } from "./validatePromptRequest";
 import { validateRunRequest } from "./validateRunRequest";
@@ -30,7 +31,7 @@ export class AgentController extends Controller {
 			return { statusCode: error.statusCode, error: error.message, details: error.details };
 		}
 
-		console.error("Unexpected error in agent request.", error);
+		log.error("Unexpected error in agent request", {}, error);
 		return { statusCode: 500, error: "Internal agent error." };
 	};
 

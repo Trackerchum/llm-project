@@ -5,6 +5,7 @@ import { getConfig } from "./config";
 import { requireAgentToken } from "./middleware/requireAgentToken";
 import { OllamaClient } from "./ollama";
 import { createWebRetrieverFromConfig } from "./rag/createWebRetrieverFromConfig";
+import { log } from "./telemetry";
 
 dotenv.config();
 
@@ -31,11 +32,11 @@ app.use("/agent", requireAgentToken(config.authToken));
 ].forEach((controller) => controller.setupRoutes(app));
 
 const httpServer = app.listen(config.port, () => {
-	console.log(`agent-server listening on port ${config.port}`);
+	log.info("Listening", { port: config.port });
 });
 
 const shutdown = (signal: NodeJS.Signals) => {
-	console.log(`Received ${signal}. Shutting down agent-server...`);
+	log.info("Shutting down", { signal });
 	httpServer.close(() => process.exit(0));
 	setTimeout(() => process.exit(1), 10000).unref();
 };
