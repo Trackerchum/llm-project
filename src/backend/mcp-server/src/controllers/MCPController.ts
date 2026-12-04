@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { MCPServer } from "../mcp/MCPServer";
 import { randomUUID } from "node:crypto";
 import { MCP_SESSION_ID } from "@Shared/constants";
-import { logger } from "@Shared/logging";
+import { measure } from "@Shared/logging";
 
 export class MCPController extends BaseController {
 	private transports = new Map<string, StreamableHTTPServerTransport>();
@@ -70,7 +70,7 @@ export class MCPController extends BaseController {
 				this.transports.set(newSessionId, transport);
 			}
 
-			await logger(`MCP ${req.body?.method ?? "method"}`, () => transport.handleRequest(req, res, req.body));
+			await measure(`MCP ${req.body?.method ?? "method"}`, () => transport.handleRequest(req, res, req.body));
 		});
 	};
 

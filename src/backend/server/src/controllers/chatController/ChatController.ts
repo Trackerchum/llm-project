@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Express, Request, Response } from "express";
 import type { AgentRunProgressEvent } from "@AgentContracts";
 import { BaseController } from "@Shared/controllers/BaseController";
-import { logger } from "@Shared/logging";
+import { measure } from "@Shared/logging";
 import { AgentClient } from "../../clients/agentClient";
 import { claimAnonymousChats, createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 import { getMcpServers } from "../../config/mcpServers";
@@ -79,7 +79,7 @@ export class ChatController extends BaseController {
 		const { prompt, chatId, model } = validationResult.value;
 		const chatHistoryStore = createChatHistoryStore(getChatOwner(res), this);
 
-		const availableModels = await logger("Agent list models", () => this.agentClient.listModels());
+		const availableModels = await measure("Agent list models", () => this.agentClient.listModels());
 		if (availableModels.ok === false) {
 			return res.status(availableModels.status).json({
 				ok: false,
@@ -101,7 +101,7 @@ export class ChatController extends BaseController {
 		// Name new chats concurrently with the agent run. The client never rejects, so this cannot go unhandled.
 		const chatNamePromise = activeChatHistory
 			? undefined
-			: logger("Agent generate chat name", () => this.agentClient.title({ model, prompt }));
+			: measure("Agent generate chat name", () => this.agentClient.title({ model, prompt }));
 
 		const runRequest = {
 			model,
@@ -114,7 +114,7 @@ export class ChatController extends BaseController {
 		}
 
 		const events = createEventStream(res);
-		const run = await logger("Agent run", () =>
+		const run = await measure("Agent run", () =>
 			mode === "stream"
 				? this.agentClient.runStream(runRequest, {
 						onEvent: (event: AgentRunProgressEvent) => events.send(event.type, event),
