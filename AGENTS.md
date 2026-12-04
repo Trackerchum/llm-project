@@ -7,6 +7,7 @@ Guidance for AI coding agents working in this repository. See [README.md](README
 Several agent sessions often work on this repository at the same time. A git checkout has one checked-out branch and one set of uncommitted changes, shared by everything working in that folder, so one session switching branches drags along or hides another session's work.
 
 - **Work in your own git worktree when other sessions may be using this repository**, not in the main `llm-project` folder. If you are in the main folder, create one: `git worktree add -b <branch> <path> origin/main`.
+- **Put every worktree in the `llm-project-worktrees` folder next to the repository root** (`../llm-project-worktrees` from the root), never directly in the parent folder alongside other repositories. Name the folder after the branch with `/` replaced by `-`: branch `fix/foo` goes in `../llm-project-worktrees/fix-foo`, e.g. `git worktree add -b fix/foo ../llm-project-worktrees/fix-foo origin/main`.
 - **Start every task on a new branch cut from the latest `origin/main`**: `git fetch origin` first. Never build on an existing feature branch unless the task is to continue that branch's open PR. Check with `gh pr list --state merged --head <branch>` whether it has already been merged.
 - **Never switch branches, stash, reset or clean while there are uncommitted changes you did not make.** They belong to another session or to the user. Stop and ask instead.
 - **Commit your work to your branch as you go**, so it cannot be carried onto another session's branch.
