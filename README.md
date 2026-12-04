@@ -120,7 +120,7 @@ The main directory structure is as follows:
     │   │       └── package.json
     │   └── proxy
     │       └── nginx
-    │           ├── default.conf
+    │           ├── default.development.conf
     │           └── Dockerfile.development
     ├── scripts
     │   ├── dev.mjs
