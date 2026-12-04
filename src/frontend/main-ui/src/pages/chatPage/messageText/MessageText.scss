@@ -1,0 +1,65 @@
+.messageSources {
+	margin-top: 0.75rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid rgba(0, 0, 0, 0.12);
+	white-space: normal;
+
+	.messageSourcesHeading {
+		margin-bottom: 0.35rem;
+		color: #4a5562;
+		font-size: 0.75rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+
+	ol {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		min-width: 0;
+		font-size: 0.9rem;
+		line-height: 1.35;
+	}
+
+	.messageSourceId {
+		flex: 0 0 auto;
+		min-width: 1.4rem;
+		padding: 0 0.3rem;
+		border-radius: 6px;
+		background: rgba(0, 0, 0, 0.09);
+		color: #3a4450;
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-align: center;
+	}
+
+	a {
+		min-width: 0;
+		color: #0f4a85;
+		font-weight: 500;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+
+		&:hover,
+		&:focus-visible {
+			text-decoration: underline;
+		}
+	}
+
+	.messageSourceSite {
+		flex: 0 0 auto;
+		color: #5c6670;
+		font-size: 0.8rem;
+		white-space: nowrap;
+	}
+}
