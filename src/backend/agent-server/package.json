@@ -16,6 +16,7 @@
 		"prettier:check": "npx prettier . --check"
 	},
 	"dependencies": {
+		"@untitled-llm-project/telemetry": "*",
 		"dotenv": "^17.2.3",
 		"express": "^5.2.1"
 	},

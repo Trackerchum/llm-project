@@ -37,7 +37,7 @@ This runs `scripts/dev.mjs`, which starts `docker compose -f docker-compose.deve
 
 - builds the development images for the frontend, server, agent server, MCP server, identity server, Redis, MongoDB and NGINX;
 - runs a one-off `dependencies` container that installs the npm workspaces into a shared Docker volume (your local `node_modules` is not used by the containers);
-- starts every service: the apps above, MongoDB, Redis, RedisInsight, NGINX, Ollama and SearXNG;
+- starts every service: the apps above, MongoDB, Redis, RedisInsight, NGINX, Ollama, SearXNG and a local trace viewer (Grafana);
 - runs a one-off `llm-ollama-init` container that pulls the LLM models listed in `OLLAMA_MODELS`.
 
 The first run takes a few minutes while the LLM models download. Once it settles, open **http://localhost**.
@@ -54,12 +54,13 @@ This is a monorepo containing multiple frontend, backend, infrastructure project
 - A TypeScript/Express MCP server with utility tools (date, time, hashes, GUIDs, random numbers).
 - A TypeScript/Express identity server responsible for authentication and authorization.
 - A TypeScript project with components such as base controllers and utils, shared between the backend servers (the agent server is self-contained and does not use it).
+- A TypeScript telemetry package (logging and OpenTelemetry tracing) used by every backend server, including the agent server (see [Logging and tracing](#logging-and-tracing)).
 - A Redis database.
 - A MongoDB database.
 - An NGINX reverse proxy.
 - An Ollama LLM instance with models pulled during startup.
 - A SearXNG metasearch engine the agent server searches the web through.
-- For development, a RedisInsight instance.
+- For development, a RedisInsight instance and a local trace viewer (Grafana with Tempo, see [Logging and tracing](#logging-and-tracing)).
 
 The main directory structure is as follows:
 
@@ -78,6 +79,7 @@ The main directory structure is as follows:
     │   │   │   │   ├── contracts      (public API types only, no dependencies)
     │   │   │   │   ├── harness        (agent loop, tool-call recovery, MCP tool routing, web search step)
     │   │   │   │   ├── rag            (web retrieval: search, page fetching, text extraction, chunking, ranking)
+    │   │   │   │   ├── telemetry      (logging/tracing contracts the agent depends on, and a built-in console implementation)
     │   │   │   │   └── ...
     │   │   │   ├── .env
     │   │   │   ├── Dockerfile.development
@@ -100,14 +102,19 @@ The main directory structure is as follows:
     │   │   │   ├── tsconfig.json
     │   │   │   ├── package.json
     │   │   │   └── tsup.config.json
-    │   │   └── shared
+    │   │   ├── shared
+    │   │   │   ├── src
+    │   │   │   │   └── ...
+    │   │   │   ├── .env
+    │   │   │   ├── Dockerfile.development
+    │   │   │   ├── tsconfig.json
+    │   │   │   ├── package.json
+    │   │   │   └── tsup.config.json
+    │   │   └── telemetry          (logging and OpenTelemetry tracing, bundled into each backend server)
     │   │       ├── src
     │   │       │   └── ...
-    │   │       ├── .env
-    │   │       ├── Dockerfile.development
     │   │       ├── tsconfig.json
-    │   │       ├── package.json
-    │   │       └── tsup.config.json
+    │   │       └── package.json
     │   ├── db
     │   │   └── redis
     │   │       └── Dockerfile.development
@@ -153,6 +160,7 @@ Direct ports (optional / debugging):
 - MCP server: http://localhost:6001
 - Identity server: http://localhost:8001
 - RedisInsight: http://localhost:6479
+- Grafana (traces): http://localhost:3001
 - Redis: http://localhost:6379
 - MongoDB: mongodb://localhost:27017
 
@@ -227,7 +235,7 @@ To add a model:
 
 If the panel says a model can't chat (an embedding model, for example), it can't be used from the chat page.
 
-If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight and Ollama data.
+If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight, Ollama and trace data.
 
 ## Running the LLM on a GPU
 
@@ -253,3 +261,36 @@ docker compose -f docker-compose.development.yml exec llm-ollama ollama ps
 ```
 
 The `PROCESSOR` column shows `100% GPU`, a CPU/GPU split when the model is bigger than the GPU's memory, or `100% CPU`.
+## Logging and tracing
+
+Every backend server logs and traces through `src/backend/telemetry` (`@untitled-llm-project/telemetry`). It depends only on [pino](https://getpino.io) and the [OpenTelemetry](https://opentelemetry.io) SDK, so the agent server can use it without `@Shared`. Each server's `src/instrumentation.ts` starts it, and `index.ts` imports that file first, so tracing is set up before Express and the HTTP clients are loaded.
+
+**Logs** are one JSON object per line on stdout:
+
+```json
+{"level":"info","time":"2026-12-04T11:37:54.635Z","service":"server","trace_id":"aec9…","span_id":"252f…","action_name":"Agent list models","result":"SUCCESS","duration_ms":227.1,"msg":"Agent list models"}
+```
+
+Use `log.info/warn/error(message, attributes?, error?)` for events, and `measure(name, operation, attributes?)` to time a unit of work: it writes one record with `action_name`, `result` (`SUCCESS`, `ERROR`, or `CANCELLED` when an `AbortSignal` stopped it) and `duration_ms`, and returns or rethrows exactly what the operation did. Errors are logged with their type, message, stack and cause. `LOG_LEVEL` sets the lowest level written (`info` by default, `silent` under Jest). The shared servers import these from `@Shared/logging`.
+
+**Traces** are off until `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) points at an OpenTelemetry collector or any backend that accepts OTLP over HTTP. Docker Compose sets it for every backend server, so in development they are on (see Viewing traces below). The other standard `OTEL_*` variables apply too (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SDK_DISABLED`, ...). When tracing is on:
+
+- every `measure` call is a span, and log lines carry the `trace_id` and `span_id` of the span they were written in;
+- incoming requests continue the caller's trace, and requests to the other services (with `fetch` or `http`) carry it on with a W3C `traceparent` header, so a chat request is one trace from the server through the agent server to Ollama, MCP and SearXNG;
+- only internal hosts (single-label Docker service names such as `llm-ollama`, and loopback addresses) are sent trace headers: web pages and search engines on the internet are not.
+
+The servers are bundled with tsup, so OpenTelemetry instrumentations that patch npm packages as they load (Express, MongoDB, Redis) don't apply. Request spans therefore carry the HTTP method but not the Express route; the `measure` spans around MongoDB, Redis and agent calls cover the rest.
+
+**Viewing traces.** `npm run dev` also starts `observability-lgtm` ([grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm): an OpenTelemetry collector, Tempo, Prometheus, Loki and Grafana in one container), and the backend servers send their traces to it. Open Grafana at **http://localhost:3001** (no login; port 3000 is the frontend), then:
+
+- to see recent requests, go to **Explore**, pick the **Tempo** data source, choose **Search**, and filter by **Service Name** (`server`, `agent-server`, `mcp-server` or `identity-server`). Open a trace to see its spans as a waterfall, from the server's request through the agent's web search, model turns and tool calls to Ollama, MCP and SearXNG;
+- to go from a log line to its trace, choose the **Trace ID** query type instead and paste the line's `trace_id`.
+
+Traces are kept in the `lgtm_data` volume. The container uses about 600–700 MB of RAM. To turn tracing off for a server, set `OTEL_SDK_DISABLED=true` in its `.env`; to stop the viewer itself, run `docker compose -f docker-compose.development.yml stop observability-lgtm`. Logs are not sent to it yet: they stay on each container's stdout.
+
+**The agent server's contracts.** The agent server depends on interfaces, not on the package. `agent-server/src/telemetry/contracts.ts` (types only, like `src/contracts`) defines `Logger`, `Measure` and `Telemetry`, and the records every implementation writes (`LogRecord`, `OperationRecord`). The harness imports `log` and `measure` from `src/telemetry`, which delegate to whichever implementation `setTelemetry` registered:
+
+- `createConsoleTelemetry` is built in and has no dependencies: JSON lines on the console, no tracing. It is the default, and what tests use.
+- `src/instrumentation.ts` registers `@untitled-llm-project/telemetry`. It is the only agent file that imports the package, and it is typed with the agent's own `Telemetry`, so the build fails if the package stops satisfying the contract.
+
+To use something else (another vendor's SDK, a fake in a test), implement `Telemetry` and pass it to `setTelemetry`. If the agent server is moved out of this repository without the package, delete the lines in `instrumentation.ts` that start it and it falls back to the console implementation.

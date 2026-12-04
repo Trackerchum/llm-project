@@ -1,4 +1,4 @@
-import { logger } from "../../logging";
+import { measure } from "../../telemetry";
 import { SearchProvider } from "../types";
 
 /**
@@ -13,7 +13,7 @@ const withFallback = (providers: SearchProvider[]): SearchProvider => ({
 		for (const provider of providers) {
 			options.signal?.throwIfAborted();
 			try {
-				const results = await logger(`Web search (${provider.name})`, () => provider.search(query, options), {
+				const results = await measure(`Web search (${provider.name})`, () => provider.search(query, options), {
 					result_limit: options.limit,
 				});
 				anySucceeded = true;

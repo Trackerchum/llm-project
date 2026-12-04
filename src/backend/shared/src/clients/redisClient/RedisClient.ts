@@ -1,5 +1,5 @@
 import { createClient, RedisClientType } from "redis";
-import { logger } from "../../logging";
+import { log, measure } from "../../logging";
 
 export class RedisClient {
 	private Client: RedisClientType;
@@ -41,12 +41,12 @@ export class RedisClient {
 		this.isConnected = false;
 
 		this.Client.on("error", (err) => {
-			console.log("Error " + err);
+			log.error("Redis client error", {}, err);
 		});
 	}
 
 	connect = async () => {
-		await logger("RedisClient connect", () => this.Client.connect());
+		await measure("RedisClient connect", () => this.Client.connect());
 		this.isConnected = true;
 	};
 
@@ -57,22 +57,22 @@ export class RedisClient {
 	};
 
 	set = (key: string, value: string) => {
-		return logger("RedisClient set", () => this.Client.set(key, value));
+		return measure("RedisClient set", () => this.Client.set(key, value));
 	};
 
 	get = (key: string) => {
-		return logger("RedisClient get", () => this.Client.get(key));
+		return measure("RedisClient get", () => this.Client.get(key));
 	};
 
 	hashGet = (key: string, field: string): Promise<string | null> => {
-		return logger("RedisClient hGet", async () => {
+		return measure("RedisClient hGet", async () => {
 			const value = await this.Client.hGet(key, field);
 			return typeof value === "string" ? value : null;
 		});
 	};
 
 	hashGetAll = (key: string): Promise<Record<string, string>> => {
-		return logger("RedisClient hGetAll", () => this.Client.hGetAll(key));
+		return measure("RedisClient hGetAll", () => this.Client.hGetAll(key));
 	};
 
 	/**
@@ -80,7 +80,7 @@ export class RedisClient {
 	 * gets its contents.
 	 */
 	hashTakeAll = (key: string): Promise<Record<string, string>> => {
-		return logger("RedisClient hGetAll+del", async () => {
+		return measure("RedisClient hGetAll+del", async () => {
 			const [fields] = await this.Client.multi().hGetAll(key).del(key).exec();
 			return (fields ?? {}) as unknown as Record<string, string>;
 		});
@@ -88,16 +88,16 @@ export class RedisClient {
 
 	/** Sets one field of a hash and makes the whole key expire `ttlSeconds` from now, atomically. */
 	hashSetWithExpiry = async (key: string, field: string, value: string, ttlSeconds: number) => {
-		await logger("RedisClient hSet+expire", () =>
+		await measure("RedisClient hSet+expire", () =>
 			this.Client.multi().hSet(key, field, value).expire(key, ttlSeconds).exec(),
 		);
 	};
 
 	hashDelete = (key: string, field: string) => {
-		return logger("RedisClient hDel", () => this.Client.hDel(key, field));
+		return measure("RedisClient hDel", () => this.Client.hDel(key, field));
 	};
 
 	expire = (key: string, ttlSeconds: number) => {
-		return logger("RedisClient expire", () => this.Client.expire(key, ttlSeconds));
+		return measure("RedisClient expire", () => this.Client.expire(key, ttlSeconds));
 	};
 }

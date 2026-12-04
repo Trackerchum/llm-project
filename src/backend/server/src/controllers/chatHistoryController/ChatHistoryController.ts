@@ -1,6 +1,6 @@
 import { Express } from "express";
 import { BaseController } from "@Shared/controllers/BaseController";
-import { logger } from "@Shared/logging";
+import { measure } from "@Shared/logging";
 import { claimAnonymousChats, createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 
 export class ChatHistoryController extends BaseController {
@@ -10,7 +10,7 @@ export class ChatHistoryController extends BaseController {
 			const chatHistoryStore = createChatHistoryStore(owner, this);
 
 			try {
-				const chatHistories = await logger("getChatHistories", () => chatHistoryStore.list(), {
+				const chatHistories = await measure("getChatHistories", () => chatHistoryStore.list(), {
 					owner: owner.kind,
 				});
 				return res.json({
@@ -40,7 +40,7 @@ export class ChatHistoryController extends BaseController {
 			}
 
 			try {
-				await logger("deleteChatHistory", () => chatHistoryStore.delete(chatId), { owner: owner.kind });
+				await measure("deleteChatHistory", () => chatHistoryStore.delete(chatId), { owner: owner.kind });
 				return res.json({ ok: true, chatId });
 			} catch (error) {
 				return res.status(500).json({

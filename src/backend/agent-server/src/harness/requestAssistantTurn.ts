@@ -1,5 +1,5 @@
 import { Message, ToolCall } from "../contracts";
-import { logger } from "../logging";
+import { log, measure } from "../telemetry";
 import { OllamaChatMessage, OllamaClient, OllamaModelOptions, OllamaTool } from "../ollama";
 import { AgentError } from "./AgentError";
 import { createDeltaGate, TurnStream } from "./deltaGate";
@@ -18,8 +18,6 @@ type RequestAssistantTurnArgs = {
 	stream?: TurnStream;
 	signal?: AbortSignal;
 };
-
-const noop = async (): Promise<null> => null;
 
 /**
  * Asks the model for its next assistant message and returns its text and tool calls.
@@ -43,7 +41,7 @@ const requestAssistantTurn = async ({
 	const gate = stream ? createDeltaGate(stream) : undefined;
 
 	const chat = async (actionName: string): Promise<OllamaChatMessage> => {
-		const response = await logger(actionName, () =>
+		const response = await measure(actionName, () =>
 			ollama.chat(
 				{ messages, tools, ...(modelOptions ? { options: modelOptions } : {}) },
 				model,
@@ -76,7 +74,7 @@ const requestAssistantTurn = async ({
 
 	const fallbackToolParse = parsePseudoToolCallFromContent(content, tools);
 	if (fallbackToolParse.toolCalls.length) {
-		await logger("fallbackPseudoToolCallUsed", noop, {
+		log.info("fallbackPseudoToolCallUsed", {
 			fallback_tool_call_count: fallbackToolParse.toolCalls.length,
 			fallback_tool_names: fallbackToolParse.toolCalls.map((toolCall) => toolCall.function.name),
 		});
@@ -91,7 +89,7 @@ const requestAssistantTurn = async ({
 	// The reply was a call to a tool that does not exist; it is not the answer.
 	gate?.discard();
 
-	await logger("hallucinatedPseudoToolCall", noop, {
+	log.info("hallucinatedPseudoToolCall", {
 		unknown_tool_count: fallbackToolParse.unknownToolNames.length,
 		unknown_tool_names: fallbackToolParse.unknownToolNames,
 	});
@@ -112,7 +110,7 @@ const requestAssistantTurn = async ({
 	if (!toolCalls.length) {
 		const recoveredToolParse = parsePseudoToolCallFromContent(content, tools);
 		if (recoveredToolParse.toolCalls.length) {
-			await logger("fallbackPseudoToolCallUsed", noop, {
+			log.info("fallbackPseudoToolCallUsed", {
 				fallback_tool_call_count: recoveredToolParse.toolCalls.length,
 				fallback_tool_names: recoveredToolParse.toolCalls.map((toolCall) => toolCall.function.name),
 			});

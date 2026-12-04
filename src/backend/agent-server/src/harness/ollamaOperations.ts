@@ -1,5 +1,5 @@
 import { AgentModelDetails } from "../contracts";
-import { logger } from "../logging";
+import { log, measure } from "../telemetry";
 import { OllamaClient } from "../ollama";
 import { AgentError } from "./AgentError";
 
@@ -17,7 +17,7 @@ const canChat = (model: AgentModelDetails): boolean =>
  * call per model; if one fails the model is still listed, just with fewer details.
  */
 const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
-	const result = await logger("Ollama list models", () => ollama.listModels());
+	const result = await measure("Ollama list models", () => ollama.listModels());
 	if (result.ok === false) {
 		throw new AgentError(result.status ?? 502, result.error, { body: result.body, cause: result.cause });
 	}
@@ -26,7 +26,7 @@ const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
 		result.models.map(async (model): Promise<AgentModelDetails> => {
 			const shown = await ollama.showModel(model.name);
 			if (shown.ok === false) {
-				console.warn(`Could not get details of model ${model.name} from Ollama: ${shown.error}`);
+				log.warn("Could not get model details from Ollama", { model: model.name, reason: shown.error });
 				return model;
 			}
 			return { ...model, ...shown.info };
@@ -36,7 +36,7 @@ const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
 };
 
 const generateText = async (ollama: OllamaOps, model: string, prompt: string): Promise<string> => {
-	const result = await logger("Ollama generate", () => ollama.generate(prompt, model));
+	const result = await measure("Ollama generate", () => ollama.generate(prompt, model));
 	if (result.ok === false) {
 		throw new AgentError(result.status ?? 502, result.error, { body: result.body, cause: result.cause });
 	}
@@ -49,7 +49,7 @@ const buildTitlePrompt = (prompt: string) =>
 	`"${prompt}"`;
 
 const generateTitle = async (ollama: OllamaOps, model: string, prompt: string): Promise<string> => {
-	const result = await logger("Ollama generate chat name", () => ollama.generate(buildTitlePrompt(prompt), model));
+	const result = await measure("Ollama generate chat name", () => ollama.generate(buildTitlePrompt(prompt), model));
 	if (result.ok === false) {
 		throw new AgentError(result.status ?? 502, result.error, { body: result.body, cause: result.cause });
 	}

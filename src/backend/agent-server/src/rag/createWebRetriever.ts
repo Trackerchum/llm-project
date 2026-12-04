@@ -1,4 +1,4 @@
-import { logger } from "../logging";
+import { log, measure } from "../telemetry";
 import { chunkText } from "./chunk/chunkText";
 import { htmlToText } from "./extract/htmlToText";
 import { bm25Scores, tokenize } from "./rank/bm25";
@@ -166,12 +166,7 @@ const createWebRetriever = (deps: WebRetrieverDeps, options: WebRetrieverOptions
 			return rankIndexes(fused).map((position) => candidates[shortlist[position]]);
 		} catch (error) {
 			signal?.throwIfAborted();
-			console.warn(
-				JSON.stringify({
-					action_name: "Embedding rerank skipped",
-					reason: String((error as Error)?.message ?? error),
-				}),
-			);
+			log.warn("Embedding rerank skipped", { chunk_count: candidates.length }, error);
 			return keywordRanking.map((index) => candidates[index]);
 		}
 	};
@@ -223,14 +218,14 @@ const createWebRetriever = (deps: WebRetrieverDeps, options: WebRetrieverOptions
 
 	return {
 		retrieve: async (queries, question, signal) => {
-			const results = await logger("Web retrieval: search", () => search(queries, signal), {
+			const results = await measure("Web retrieval: search", () => search(queries, signal), {
 				query_count: queries.length,
 			});
 			if (!results.length) {
 				return { queries, sources: [], passages: [] };
 			}
 
-			const pages = await logger(
+			const pages = await measure(
 				"Web retrieval: read pages",
 				() => Promise.all(results.map((result) => readPage(result, signal))),
 				{ page_count: results.length },
@@ -240,7 +235,7 @@ const createWebRetriever = (deps: WebRetrieverDeps, options: WebRetrieverOptions
 			const candidates: Candidate[] = pages.flatMap((page, pageIndex) =>
 				page.chunks.map((text, position) => ({ page: pageIndex, position, text })),
 			);
-			const ranked = await logger(
+			const ranked = await measure(
 				"Web retrieval: rank",
 				() => rank(candidates, pages, queries, question, signal),
 				{

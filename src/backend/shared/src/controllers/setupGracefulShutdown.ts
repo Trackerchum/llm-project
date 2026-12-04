@@ -1,4 +1,5 @@
 import { Server } from "http";
+import { getTelemetry, log } from "../logging";
 import { DependencyInjectedClasses } from "./BaseController";
 
 interface SetupGracefulShutdownOptions {
@@ -23,12 +24,12 @@ const setupGracefulShutdown = (
 		}
 
 		isShuttingDown = true;
-		console.log(`Received ${signal}. ${message}`);
+		log.info(message, { signal });
 
 		try {
 			await onBeforeClose?.();
 		} catch (error) {
-			console.error("Error during shutdown pre-close hook.", error);
+			log.error("Error during shutdown pre-close hook", {}, error);
 		}
 
 		const closeClientsAndExit = async () => {
@@ -36,14 +37,14 @@ const setupGracefulShutdown = (
 				diClasses.redisClient.destroy(),
 				diClasses.mongoClient.destroy(),
 			]);
-			const hasCloseErrors = closeResults.some((result) => result.status === "rejected");
-			if (hasCloseErrors) {
-				console.error("Error while closing dependency clients.", closeResults);
-				process.exit(1);
-				return;
-			}
+			const failures = closeResults.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+			failures.forEach((reason) => log.error("Error while closing dependency clients", {}, reason));
 
-			process.exit(0);
+			// Send any spans still buffered before exiting.
+			await getTelemetry()
+				.shutdown()
+				.catch((error) => log.error("Error while flushing telemetry", {}, error));
+			process.exit(failures.length ? 1 : 0);
 		};
 
 		httpServer.close(() => {
@@ -51,7 +52,7 @@ const setupGracefulShutdown = (
 		});
 
 		setTimeout(() => {
-			console.error("Force exiting after shutdown timeout.");
+			log.error("Force exiting after shutdown timeout", { timeout_ms: timeoutMs });
 			process.exit(1);
 		}, timeoutMs).unref();
 	};

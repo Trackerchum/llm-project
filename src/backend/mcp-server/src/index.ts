@@ -1,11 +1,11 @@
+// First: sets up telemetry (and loads .env) before anything that serves or makes HTTP requests is loaded.
+import "./instrumentation";
 import express from "express";
-import * as dotenv from "dotenv";
 import cors from "cors";
 import { MCPController } from "./controllers";
 import { setupControllers, getDIClasses, setupGracefulShutdown } from "@Shared/controllers";
+import { log } from "@Shared/logging";
 import { MCP_SESSION_ID } from "@Shared/constants";
-
-dotenv.config();
 
 const app = express();
 // Requests arrive through the NGINX proxy on a private Docker network. Trust its X-Forwarded-* headers so req.ip and
@@ -44,7 +44,7 @@ Promise.all([diClasses.redisClient.connect(), diClasses.mongoClient.connect()])
 		setupControllers(app, [mcpController], diClasses);
 
 		const httpServer = app.listen(port, () => {
-			console.log(`listening on port ${port}`);
+			log.info("Listening", { port });
 		});
 		setupGracefulShutdown(httpServer, diClasses, {
 			message: "Shutting down HTTP server...",
@@ -54,5 +54,5 @@ Promise.all([diClasses.redisClient.connect(), diClasses.mongoClient.connect()])
 		});
 	})
 	.catch((error) => {
-		console.error(`Error connecting to dependency clients: ${error}`);
+		log.error("Error connecting to dependency clients", {}, error);
 	});

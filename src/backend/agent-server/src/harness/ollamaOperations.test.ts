@@ -1,3 +1,4 @@
+import { getTelemetry, setTelemetry } from "../telemetry";
 import { buildTitlePrompt, generateText, generateTitle, listModels } from "./ollamaOperations";
 
 describe("ollamaOperations", () => {
@@ -14,14 +15,23 @@ describe("ollamaOperations", () => {
 			),
 			generate: jest.fn(),
 		};
-		const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+		const original = getTelemetry();
+		const warn = jest.fn();
+		setTelemetry({ ...original, logger: { ...original.logger, warn } });
 
-		await expect(listModels(ollama)).resolves.toEqual([
-			{ name: "a", parameterSize: "1.2B", contextLength: 131072, capabilities: ["completion"] },
-			{ name: "b" },
-		]);
+		try {
+			await expect(listModels(ollama)).resolves.toEqual([
+				{ name: "a", parameterSize: "1.2B", contextLength: 131072, capabilities: ["completion"] },
+				{ name: "b" },
+			]);
+		} finally {
+			setTelemetry(original);
+		}
 		expect(warn).toHaveBeenCalledTimes(1);
-		warn.mockRestore();
+		expect(warn.mock.calls[0].slice(0, 2)).toEqual([
+			"Could not get model details from Ollama",
+			{ model: "b", reason: "ollama_error" },
+		]);
 	});
 
 	it("leaves out models that can't chat, such as embedding models", async () => {

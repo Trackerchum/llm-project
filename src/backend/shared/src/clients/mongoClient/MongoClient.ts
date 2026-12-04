@@ -7,7 +7,7 @@ import {
 	UpdateFilter,
 	UpdateOptions,
 } from "mongodb";
-import { logger } from "../../logging";
+import { measure } from "../../logging";
 
 export class MongoClient {
 	private Client: MongoNativeClient;
@@ -30,14 +30,14 @@ export class MongoClient {
 	isConnected = (): boolean => this.#isConnected;
 
 	connect = async () => {
-		await logger("MongoClient connect", () => this.Client.connect());
+		await measure("MongoClient connect", () => this.Client.connect());
 		const db = this.getDatabase();
-		await logger("MongoClient ping", () => db.command({ ping: 1 }));
+		await measure("MongoClient ping", () => db.command({ ping: 1 }));
 		this.#isConnected = true;
 	};
 
 	destroy = async () => {
-		await logger("MongoClient close", () => this.Client.close());
+		await measure("MongoClient close", () => this.Client.close());
 		this.database = null;
 		this.#isConnected = false;
 	};
@@ -45,25 +45,25 @@ export class MongoClient {
 	// Convenience method similar to Redis set/get for key-value style storage.
 	set = async <T>(collectionName: string, key: string, value: T) => {
 		const collection = this.getDatabase().collection<{ _id: string; value: T }>(collectionName);
-		return logger("MongoClient set", () =>
+		return measure("MongoClient set", () =>
 			collection.updateOne({ _id: key }, { $set: { value } }, { upsert: true }),
 		);
 	};
 
 	get = async <T>(collectionName: string, key: string): Promise<T | null> => {
 		const collection = this.getDatabase().collection<{ _id: string; value: T }>(collectionName);
-		const document = await logger("MongoClient get", () => collection.findOne({ _id: key }));
+		const document = await measure("MongoClient get", () => collection.findOne({ _id: key }));
 		return document?.value ?? null;
 	};
 
 	insertOne = <T extends Document>(collectionName: string, document: OptionalUnlessRequiredId<T>) => {
 		const collection = this.getDatabase().collection<T>(collectionName);
-		return logger("MongoClient insertOne", () => collection.insertOne(document));
+		return measure("MongoClient insertOne", () => collection.insertOne(document));
 	};
 
 	findOne = <T extends Document>(collectionName: string, filter: Filter<T>) => {
 		const collection = this.getDatabase().collection<T>(collectionName);
-		return logger("MongoClient findOne", () => collection.findOne(filter));
+		return measure("MongoClient findOne", () => collection.findOne(filter));
 	};
 
 	updateOne = <T extends Document>(
@@ -73,12 +73,12 @@ export class MongoClient {
 		options?: UpdateOptions,
 	) => {
 		const collection = this.getDatabase().collection<T>(collectionName);
-		return logger("MongoClient updateOne", () => collection.updateOne(filter, update, options));
+		return measure("MongoClient updateOne", () => collection.updateOne(filter, update, options));
 	};
 
 	deleteOne = <T extends Document>(collectionName: string, filter: Filter<T>) => {
 		const collection = this.getDatabase().collection<T>(collectionName);
-		return logger("MongoClient deleteOne", () => collection.deleteOne(filter));
+		return measure("MongoClient deleteOne", () => collection.deleteOne(filter));
 	};
 
 	private getDatabase = (): Db => {

@@ -1,5 +1,5 @@
 import { McpServerConfig } from "../contracts";
-import { logger } from "../logging";
+import { measure } from "../telemetry";
 import { MCPClient, MCPListTool } from "../mcp";
 import { AgentError } from "./AgentError";
 import { buildToolRouting } from "./toolRouting";
@@ -24,7 +24,7 @@ const connect = async (config: McpServerConfig, createClient: CreateMcpClient): 
 	let sessionId: string | null = null;
 
 	try {
-		const initializeResult = await logger(`MCP initialize (${config.name})`, () =>
+		const initializeResult = await measure(`MCP initialize (${config.name})`, () =>
 			client.initialize({
 				protocolVersion: "2024-11-05",
 				capabilities: {},
@@ -43,9 +43,9 @@ const connect = async (config: McpServerConfig, createClient: CreateMcpClient): 
 		}
 		sessionId = initializeResult.sessionId;
 
-		await logger(`MCP sendInitialized (${config.name})`, () => client.sendInitialized(sessionId));
+		await measure(`MCP sendInitialized (${config.name})`, () => client.sendInitialized(sessionId));
 
-		const toolsResponse = await logger(`MCP toolsList (${config.name})`, () => client.toolsList(sessionId, {}));
+		const toolsResponse = await measure(`MCP toolsList (${config.name})`, () => client.toolsList(sessionId, {}));
 		if ("error" in toolsResponse) {
 			throw new AgentError(
 				502,

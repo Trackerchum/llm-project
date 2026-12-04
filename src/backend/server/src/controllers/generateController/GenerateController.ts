@@ -1,5 +1,5 @@
 import { BaseController } from "@Shared/controllers";
-import { logger } from "@Shared/logging";
+import { measure } from "@Shared/logging";
 import { Express } from "express";
 import { AgentClient } from "../../clients/agentClient";
 
@@ -13,7 +13,7 @@ export class GenerateController extends BaseController {
 
 	setupRoutes = (app: Express) => {
 		app.get(`${this.baseUrl}/models`, async (_req, res) => {
-			const response = await logger("Agent list models", () => this.agentClient.listModels());
+			const response = await measure("Agent list models", () => this.agentClient.listModels());
 
 			if (response.ok === false) {
 				return res
@@ -43,7 +43,7 @@ export class GenerateController extends BaseController {
 				});
 			}
 
-			const response = await logger("Agent generate", () => this.agentClient.generate({ prompt, model }));
+			const response = await measure("Agent generate", () => this.agentClient.generate({ prompt, model }));
 
 			if (response.ok === false) {
 				return res

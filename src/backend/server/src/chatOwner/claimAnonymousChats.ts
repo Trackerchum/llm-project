@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import type { MongoClient } from "@Shared/clients/mongoClient";
 import type { RedisClient } from "@Shared/clients/redisClient";
-import { logger } from "@Shared/logging";
+import { measure } from "@Shared/logging";
 import { moveAnonymousChatsToUser } from "./chatHistoryStore";
 import { ANONYMOUS_SESSION_COOKIE, anonymousSessionCookieOptions, getChatOwner } from "./identifyChatOwner";
 
@@ -22,7 +22,7 @@ export const claimAnonymousChats =
 		}
 
 		try {
-			await logger("Move anonymous chats to user", () =>
+			await measure("Move anonymous chats to user", () =>
 				moveAnonymousChatsToUser(clients, sessionId, owner.userId),
 			);
 			res.clearCookie(ANONYMOUS_SESSION_COOKIE, anonymousSessionCookieOptions(req));
