@@ -227,7 +227,7 @@ services:
       - server
 
   llm-ollama:
-    image: ollama/ollama:0.16.1
+    image: ollama/ollama:0.40.21
     environment:
       - OLLAMA_HOST=0.0.0.0:11434
     ports:
@@ -263,7 +263,7 @@ services:
       - agent-backends
 
   llm-ollama-init:
-    image: ollama/ollama:0.16.1
+    image: ollama/ollama:0.40.21
     depends_on:
       - llm-ollama
     restart: "no"
@@ -272,7 +272,8 @@ services:
       # Describe new chat models for the chat page in src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts
       # nomic-embed-text is the embedding model the agent-server ranks web search passages with (EMBEDDING_MODEL);
       # embedding models are not offered on the chat page.
-      OLLAMA_MODELS: "llama3.2:1b llama3.1:8b nomic-embed-text"
+      # Chat models must support tools (the agent always offers its MCP tools): a small, a mid-size and a large one.
+      OLLAMA_MODELS: "lfm3:1.7b nemotron-3.5-bolt:e4b qwen3.8:27b nomic-embed-text"
     volumes:
       - ollama_data:/root/.ollama
     networks:
