@@ -19,9 +19,14 @@ interface Props {
 	readonly selectedModel: string;
 }
 
-/** The facts Ollama gave about a model, as label and value. */
-const listFacts = (details: ModelDetails, knowledgeCutoff?: string): Array<[string, string]> => {
-	const facts: Array<[string, string | undefined]> = [
+type Fact = [string, string];
+
+const withValues = (facts: Array<[string, string | undefined]>): Fact[] =>
+	facts.filter((fact): fact is Fact => fact[1] !== undefined);
+
+/** The facts that matter most when picking a model, shown on every card. */
+const listKeyFacts = (details: ModelDetails): Fact[] =>
+	withValues([
 		[
 			"Parameters",
 			details.parameterCount !== undefined ? formatParameterCount(details.parameterCount) : details.parameterSize,
@@ -30,19 +35,35 @@ const listFacts = (details: ModelDetails, knowledgeCutoff?: string): Array<[stri
 			"Context window",
 			details.contextLength !== undefined ? formatContextLength(details.contextLength) : undefined,
 		],
+		["Size", details.sizeBytes !== undefined ? formatBytes(details.sizeBytes) : undefined],
 		["Supports", details.capabilities?.length ? formatCapabilities(details.capabilities) : undefined],
+	]);
+
+/** The rest of what's known about a model, behind "More details". */
+const listMoreFacts = (details: ModelDetails, knowledgeCutoff?: string): Fact[] =>
+	withValues([
 		["Knows about events up to", knowledgeCutoff],
-		["Size on disk", details.sizeBytes !== undefined ? formatBytes(details.sizeBytes) : undefined],
 		["Quantization", details.quantization !== undefined ? formatQuantization(details.quantization) : undefined],
 		["Family", details.family],
-	];
-	return facts.filter((fact): fact is [string, string] => fact[1] !== undefined);
-};
+	]);
+
+const FactList = ({ facts }: { facts: Fact[] }) =>
+	facts.length > 0 ? (
+		<dl>
+			{facts.map(([term, value]) => (
+				<div key={term}>
+					<dt>{term}</dt>
+					<dd>{value}</dd>
+				</div>
+			))}
+		</dl>
+	) : null;
 
 const ModelCard = ({ details, selected }: { details: ModelDetails; selected: boolean }) => {
 	const description = findModelDescription(details.name);
 	const pageLink = modelPageLink(details.name);
-	const facts = listFacts(details, description?.knowledgeCutoff);
+	const keyFacts = listKeyFacts(details);
+	const moreFacts = listMoreFacts(details, description?.knowledgeCutoff);
 	const capabilities = details.capabilities ?? [];
 	const cannotChat = capabilities.length > 0 && !capabilities.includes("completion");
 
@@ -59,34 +80,34 @@ const ModelCard = ({ details, selected }: { details: ModelDetails; selected: boo
 						: "Ollama doesn't list chat among this model's capabilities, so it probably can't answer prompts."}
 				</p>
 			)}
-			{description ? (
-				<>
-					<p>{description.summary}</p>
-					<p>
-						<strong>Best for:</strong> {description.bestFor}
-					</p>
-				</>
-			) : (
-				<p className="modelInfoNoDescription">
-					No description of this model here yet.
-					{pageLink && ` See its page on ${pageLink.site} for what it's good at.`}
-				</p>
-			)}
-			{facts.length > 0 && (
-				<dl>
-					{facts.map(([term, value]) => (
-						<div key={term}>
-							<dt>{term}</dt>
-							<dd>{value}</dd>
-						</div>
-					))}
-				</dl>
-			)}
-			{pageLink && (
-				<a href={pageLink.url} target="_blank" rel="noreferrer">
-					Model page on {pageLink.site}
-				</a>
-			)}
+			<FactList facts={keyFacts} />
+			<details className="modelInfoMore">
+				<summary>
+					More details
+					<Icon name="chevronDown" size={1} />
+				</summary>
+				<div className="modelInfoMoreBody">
+					{description ? (
+						<>
+							<p>{description.summary}</p>
+							<p>
+								<strong>Best for:</strong> {description.bestFor}
+							</p>
+						</>
+					) : (
+						<p className="modelInfoNoDescription">
+							No description of this model here yet.
+							{pageLink && ` See its page on ${pageLink.site} for what it's good at.`}
+						</p>
+					)}
+					<FactList facts={moreFacts} />
+					{pageLink && (
+						<a href={pageLink.url} target="_blank" rel="noreferrer">
+							Model page on {pageLink.site}
+						</a>
+					)}
+				</div>
+			</details>
 		</li>
 	);
 };
@@ -126,8 +147,8 @@ const ModelInfo = ({ models, details, selectedModel }: Props) => {
 					</button>
 				</div>
 				<p className="modelInfoIntro">
-					Models with more parameters usually give better answers, but reply more slowly.
-					Switch model with the list next to the prompt box.
+					Models with more parameters usually give better answers, but reply more slowly. Switch model with
+					the list next to the prompt box.
 				</p>
 				<ul>
 					{models.map((name) => (
