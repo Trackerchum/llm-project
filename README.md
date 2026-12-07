@@ -1,11 +1,34 @@
 # llm-project
 
-## Quickstart
+## System requirements
 
-You need two things installed (Windows, macOS or Linux):
+Everything runs in Docker on your own machine, the LLMs included, so it needs the software below and enough memory and disk space for the models it pulls.
+
+**Software.** Windows, macOS or Linux, with:
 
 - [Docker](https://www.docker.com/products/docker-desktop/) with Docker Compose v2, using Linux containers. Everything runs inside it.
-- [Node](https://nodejs.org/) ≥22 with npm ≥10. Used for the setup and run commands below, and for local tooling and IDE support.
+- [Node](https://nodejs.org/) ≥22 with npm ≥10. Used for the setup and run commands, and for local tooling and IDE support.
+
+**Hardware.** With the default models:
+
+- **Disk:** about 30 GB free for the models (the `ollama_data` volume), on top of the Docker images.
+- **Memory:** around 20 GB free to run the largest model, `qwen3.8:27b`, well. Without it, the others need around 8 GB at most.
+- **GPU (optional):** an NVIDIA GPU makes replies much faster on Windows and Linux (see [Running the LLM on a GPU](#running-the-llm-on-a-gpu)). Docker on macOS can't use Apple GPUs, so on a Mac every model runs on the CPU however much memory it has, and `qwen3.8:27b` will be very slow.
+
+**The default models.** `OLLAMA_MODELS` in `docker-compose.development.yml` lists the models `npm run dev` pulls. What each one needs:
+
+| Model | Download | Runs well with | Keep in mind |
+|---|---|---|---|
+| `lfm3:1.7b` | 1–2 GB | any machine, even a CPU alone | The fastest model, but its small size shows: not recommended for coding or complex multi-step reasoning, and more likely to get facts wrong. Supports English, Arabic, Chinese, French, German, Italian, Japanese, Korean, Portuguese, Spanish, Vietnamese, Thai, Indonesian, Hindi, Russian and Polish. |
+| `nemotron-3.5-bolt:e4b` | about 8 GB | around 8 GB of free memory, ideally on a GPU | On a CPU alone, replies can take a while. Noticeably weaker than `qwen3.8:27b` on hard reasoning and coding. |
+| `qwen3.8:27b` | about 18 GB | around 20 GB of free memory, such as a 24 GB GPU | On smaller machines, or on a CPU alone, it is very slow or won't load. A GPU with less memory than the model runs part of it on the CPU, which is much slower. |
+| `nomic-embed-text` | about 300 MB | any machine | The embedding model for web search ranking. It isn't offered for chat. |
+
+If your machine can't run a model, take it out before the first `npm run dev` so it isn't downloaded (see [Removing a model](#removing-a-model)). To see the models you have and their sizes, run `docker compose -f docker-compose.development.yml exec llm-ollama ollama list` while the project is running.
+
+## Quickstart
+
+You need Docker and Node installed, and enough memory and disk space for the LLMs: see [System requirements](#system-requirements).
 
 **1. Clone the repository**
 
@@ -228,7 +251,9 @@ MongoDB defaults (development only):
 - App user password: `dev_app_password_change_me`
 - Backend `MONGO_URL` value (inside Docker network): `mongodb://llm_project_app:dev_app_password_change_me@db-mongo:27017/llm_project?authSource=llm_project`
 
-Ollama models are configured in `docker-compose.development.yml` under the `llm-ollama-init` service. The `OLLAMA_MODELS` environment variable controls which models are pulled on startup. It includes `nomic-embed-text`, the embedding model for web search ranking; embedding models are left out of the model list the UI offers.
+If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight, Ollama and trace data.
+
+Ollama models are configured in `docker-compose.development.yml` under the `llm-ollama-init` service. The `OLLAMA_MODELS` environment variable controls which models are pulled on startup. It includes `nomic-embed-text`, the embedding model for web search ranking; embedding models are left out of the model list the UI offers. What each default model needs to run is in [System requirements](#system-requirements).
 
 To add a model:
 
@@ -238,18 +263,9 @@ To add a model:
 
 If the panel says a model can't chat (an embedding model, for example), it can't be used from the chat page.
 
-**What the default models need.** Ollama runs inside Docker on your own machine, so every model in `OLLAMA_MODELS` is downloaded to it and runs in its memory. Check that your machine can cope before the first `npm run dev`, and take out any model it can't run (see Removing a model below):
+### Removing a model
 
-| Model | Download | Runs well with | Keep in mind |
-|---|---|---|---|
-| `lfm3:1.7b` | 1–2 GB | any machine, even a CPU alone | The fastest model, but its small size shows: not recommended for coding or complex multi-step reasoning, and more likely to get facts wrong. Supports English, Arabic, Chinese, French, German, Italian, Japanese, Korean, Portuguese, Spanish, Vietnamese, Thai, Indonesian, Hindi, Russian and Polish. |
-| `nemotron-3.5-bolt:e4b` | about 8 GB | around 8 GB of free memory, ideally on a GPU | On a CPU alone, replies can take a while. Noticeably weaker than `qwen3.8:27b` on hard reasoning and coding. |
-| `qwen3.8:27b` | about 18 GB | around 20 GB of free memory, such as a 24 GB GPU | On smaller machines, or on a CPU alone, it is very slow or won't load. A GPU with less memory than the model runs part of it on the CPU, which is much slower. |
-| `nomic-embed-text` | about 300 MB | any machine | The embedding model for web search ranking. It isn't offered for chat. |
-
-With all four you need about 30 GB of free disk space for the `ollama_data` volume, on top of the Docker images. Docker on macOS can't use Apple GPUs, so on a Mac every model runs on the CPU, however much memory the Mac has (see [Running the LLM on a GPU](#running-the-llm-on-a-gpu)): `qwen3.8:27b` will be very slow there. To see the models you have and their sizes, run `docker compose -f docker-compose.development.yml exec llm-ollama ollama list` while the project is running.
-
-**Removing a model.** Taking a model out of `OLLAMA_MODELS` only stops it being pulled: one that is already pulled stays in the `ollama_data` volume, and in the chat page's model list. To remove it completely:
+Taking a model out of `OLLAMA_MODELS` only stops it being pulled: one that is already pulled stays in the `ollama_data` volume, and in the chat page's model list. To remove it completely:
 
 1. Delete it from the space-delimited list in `OLLAMA_MODELS` in `docker-compose.development.yml`, so the next `npm run dev` doesn't pull it again.
 2. With the project running (`npm run dev`), delete the downloaded model to free its disk space. It leaves the model list the next time the chat page loads:
@@ -260,9 +276,7 @@ With all four you need about 30 GB of free disk space for the `ollama_data` volu
 
 3. Optionally, delete its entry in `src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts`.
 
-To stop a model being pulled before the first run, do step 1 before running `npm run dev` for the first time: nothing is downloaded until then.
-
-If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight, Ollama and trace data.
+To stop a model being pulled at all, do step 1 before running `npm run dev` for the first time: nothing is downloaded until then.
 
 ## Running the LLM on a GPU
 
