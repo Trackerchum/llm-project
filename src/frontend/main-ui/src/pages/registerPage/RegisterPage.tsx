@@ -1,15 +1,17 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { User, UserMethods } from "../../models/user";
-import HorizontalSpacer from "../../components/horizontalSpacer";
 import Form from "../../components/form/Form";
 import TextInput from "../../components/form/textInput";
-import "./RegisterPage.scss";
-import { useNavigate } from "react-router-dom";
+import AuthLayout from "../../components/authLayout";
 import { Client } from "../../fetch";
 import { Guid } from "../../helpers/Guid";
 import { useNotifications } from "../../globalProvider";
+import { useDocumentTitle } from "../../hooks";
+import "./RegisterPage.scss";
 
 const RegisterPage = () => {
+	useDocumentTitle("Create an account");
 	const navigate = useNavigate();
 	const { addNotification } = useNotifications();
 
@@ -41,14 +43,14 @@ const RegisterPage = () => {
 				setLoading(false);
 				addNotification({
 					id: Guid.NewGuid(),
-					text: `New user created.`,
+					text: `Account created. Log in to start using it.`,
 					type: "Success",
 				});
 				navigate("/login");
 			} else {
 				addNotification({
 					id: Guid.NewGuid(),
-					text: `There was an issue creating new user: ${response.error.toString()}`,
+					text: `There was an issue creating your account: ${response.error.toString()}`,
 					type: "Error",
 				});
 				setLoading(false);
@@ -57,21 +59,29 @@ const RegisterPage = () => {
 	};
 
 	return (
-		<div className="registerPage page">
-			<h1>Register</h1>
-			<HorizontalSpacer />
+		<AuthLayout
+			title="Create an account"
+			subtitle="Save your chats and come back to them on any device. Chats you've already had here come with you."
+			footer={
+				<>
+					Already have an account? <Link to="/login">Log in</Link>
+				</>
+			}
+		>
 			<Form
-				submitText="Register"
+				submitText="Create account"
 				onSubmit={onSubmit}
 				submitDisabled={!UserMethods.fieldsValidForRegister(user)}
 				loading={loading}
 			>
-				<>
+				<div className="registerPage__names">
 					<TextInput
 						value={user.firstName ?? ""}
 						onChange={(newValue: string) => updateUser("firstName", newValue)}
 						name="firstName"
-						labelText="*First name:"
+						labelText="First name"
+						autoComplete="given-name"
+						required
 						onBlur={() => setFirstNameError(UserMethods.getFirstNameError(user))}
 						errorText={firstNameError}
 					/>
@@ -79,48 +89,54 @@ const RegisterPage = () => {
 						value={user.lastName ?? ""}
 						onChange={(newValue: string) => updateUser("lastName", newValue)}
 						name="lastName"
-						labelText="*Last name:"
+						labelText="Last name"
+						autoComplete="family-name"
+						required
 						onBlur={() => setLastNameError(UserMethods.getLastNameError(user))}
 						errorText={lastNameError}
 					/>
-					<TextInput
-						value={user.email}
-						onChange={(newValue: string) => updateUser("email", newValue)}
-						name="email"
-						labelText="*Email:"
-						onBlur={() => setEmailError(UserMethods.getEmailError(user))}
-						errorText={emailError}
-					/>
-					<TextInput
-						value={user.password ?? ""}
-						onChange={(newValue: string) => updateUser("password", newValue)}
-						name="password"
-						labelText="*Password:"
-						type="password"
-						onBlur={() => {
-							setPasswordError(UserMethods.getPasswordError(user));
-							if (user.confirmPassword) {
-								setConfirmPasswordError(UserMethods.getConfirmPasswordError(user));
-							}
-						}}
-						errorText={passwordError}
-					/>
-					<TextInput
-						value={user.confirmPassword ?? ""}
-						onChange={(newValue: string) => updateUser("confirmPassword", newValue)}
-						name="confirmPassword"
-						labelText="*Confirm password:"
-						type="password"
-						onBlur={() => setConfirmPasswordError(UserMethods.getConfirmPasswordError(user))}
-						errorText={confirmPasswordError}
-					/>
-				</>
+				</div>
+				<TextInput
+					value={user.email}
+					onChange={(newValue: string) => updateUser("email", newValue)}
+					name="email"
+					labelText="Email"
+					type="email"
+					autoComplete="email"
+					required
+					onBlur={() => setEmailError(UserMethods.getEmailError(user))}
+					errorText={emailError}
+				/>
+				<TextInput
+					value={user.password ?? ""}
+					onChange={(newValue: string) => updateUser("password", newValue)}
+					name="password"
+					labelText="Password"
+					type="password"
+					autoComplete="new-password"
+					hint="At least 7 characters, with an uppercase letter, a lowercase letter and a number."
+					required
+					onBlur={() => {
+						setPasswordError(UserMethods.getPasswordError(user));
+						if (user.confirmPassword) {
+							setConfirmPasswordError(UserMethods.getConfirmPasswordError(user));
+						}
+					}}
+					errorText={passwordError}
+				/>
+				<TextInput
+					value={user.confirmPassword ?? ""}
+					onChange={(newValue: string) => updateUser("confirmPassword", newValue)}
+					name="confirmPassword"
+					labelText="Confirm password"
+					type="password"
+					autoComplete="new-password"
+					required
+					onBlur={() => setConfirmPasswordError(UserMethods.getConfirmPasswordError(user))}
+					errorText={confirmPasswordError}
+				/>
 			</Form>
-			<HorizontalSpacer />
-			<p>
-				Already have an account? <a href={"/login"}>Login</a>.
-			</p>
-		</div>
+		</AuthLayout>
 	);
 };
 

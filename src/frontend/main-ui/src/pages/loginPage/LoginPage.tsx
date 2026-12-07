@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { User, UserMethods } from "../../models/user";
 import { Client } from "../../fetch";
-import HorizontalSpacer from "../../components/horizontalSpacer";
 import Form from "../../components/form/Form";
 import TextInput from "../../components/form/textInput";
-import "./LoginPage.scss";
+import AuthLayout from "../../components/authLayout";
 import { useAuth, useNotifications } from "../../globalProvider";
 import { Guid } from "../../helpers/Guid";
+import { useDocumentTitle } from "../../hooks";
 
 const LoginPage = () => {
+	useDocumentTitle("Log in");
 	const navigate = useNavigate();
 	const { setUser } = useAuth();
 	const { addNotification } = useNotifications();
@@ -49,40 +50,45 @@ const LoginPage = () => {
 	};
 
 	return (
-		<div className="loginPage page">
-			<h1>Login</h1>
-			<HorizontalSpacer />
+		<AuthLayout
+			title="Log in"
+			subtitle="Welcome back. Log in to pick up your saved chats on any device."
+			footer={
+				<>
+					Don't have an account? <Link to="/register">Create one</Link>
+				</>
+			}
+		>
 			<Form
-				submitText="Login"
+				submitText="Log in"
 				onSubmit={onSubmit}
 				submitDisabled={!UserMethods.fieldsValidForLogin(localUser)}
 				loading={loading}
 			>
-				<>
-					<TextInput
-						value={localUser.email}
-						onChange={(newValue) => updateUser("email", newValue)}
-						name="email"
-						labelText="*Email:"
-						onBlur={() => setEmailError(UserMethods.getEmailError(localUser))}
-						errorText={emailError}
-					/>
-					<TextInput
-						value={localUser.password ?? ""}
-						onChange={(newValue) => updateUser("password", newValue)}
-						name="password"
-						labelText="*Password:"
-						type="password"
-						onBlur={() => setPasswordError(UserMethods.getPasswordError(localUser, true))}
-						errorText={passwordError}
-					/>
-				</>
+				<TextInput
+					value={localUser.email}
+					onChange={(newValue) => updateUser("email", newValue)}
+					name="email"
+					labelText="Email"
+					type="email"
+					autoComplete="email"
+					required
+					onBlur={() => setEmailError(UserMethods.getEmailError(localUser))}
+					errorText={emailError}
+				/>
+				<TextInput
+					value={localUser.password ?? ""}
+					onChange={(newValue) => updateUser("password", newValue)}
+					name="password"
+					labelText="Password"
+					type="password"
+					autoComplete="current-password"
+					required
+					onBlur={() => setPasswordError(UserMethods.getPasswordError(localUser, true))}
+					errorText={passwordError}
+				/>
 			</Form>
-			<HorizontalSpacer />
-			<p>
-				Don't have an account? <a href={"/register"}>Register</a>.
-			</p>
-		</div>
+		</AuthLayout>
 	);
 };
 

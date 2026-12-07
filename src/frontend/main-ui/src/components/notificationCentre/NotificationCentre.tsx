@@ -1,6 +1,21 @@
 import { useNotifications } from "../../globalProvider/GlobalProvider";
 import { useEffect, useRef } from "react";
+import { Notification } from "../../types/notification";
+import Icon, { IconName } from "../icon";
 import "./NotificationCentre.scss";
+
+const icons: Record<Notification["type"], IconName> = {
+	Success: "checkCircle",
+	Warning: "alert",
+	Error: "alert",
+};
+
+/**
+ * How long a notification stays, unless it sets its own timeout. Errors stay until dismissed, so there's time to read
+ * them and nobody misses what went wrong.
+ */
+const defaultTimeoutMs = (notification: Notification): number | undefined =>
+	notification.timeout ?? (notification.type === "Error" ? undefined : 5000);
 
 const NotificationCentre = () => {
 	const timersRef = useRef<Map<string, number>>(new Map());
@@ -8,11 +23,11 @@ const NotificationCentre = () => {
 
 	useEffect(() => {
 		notifications.forEach((notification) => {
-			if (timersRef.current.has(notification.id)) {
+			const timeoutMs = defaultTimeoutMs(notification);
+			if (timersRef.current.has(notification.id) || timeoutMs === undefined) {
 				return;
 			}
 
-			const timeoutMs = notification.timeout ?? 5000;
 			const timerId = window.setTimeout(() => {
 				removeNotification(notification.id);
 				timersRef.current.delete(notification.id);
@@ -41,22 +56,29 @@ const NotificationCentre = () => {
 		};
 	}, []);
 
+	// The region is always on the page, so screen readers announce each notification as it's added.
 	return (
-		<div className="notificationCentre">
+		<section className="notificationCentre" aria-label="Notifications" aria-live="polite">
 			{notifications.map((notification) => (
 				<div key={notification.id} className={`notification notification--${notification.type.toLowerCase()}`}>
-					<p className="notification__text">{notification.text}</p>
+					<span className="notification__icon">
+						<Icon name={icons[notification.type]} />
+					</span>
+					<p className="notification__text">
+						<span className="visually-hidden">{notification.type}: </span>
+						{notification.text}
+					</p>
 					<button
 						type="button"
 						className="notification__dismiss"
 						onClick={() => removeNotification(notification.id)}
-						aria-label={`Dismiss ${notification.type} notification`}
+						aria-label={`Dismiss ${notification.type.toLowerCase()} notification`}
 					>
-						Dismiss
+						<Icon name="close" size={1} />
 					</button>
 				</div>
 			))}
-		</div>
+		</section>
 	);
 };
 

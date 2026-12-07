@@ -1,22 +1,22 @@
-import { useEffect, useState } from "react";
+import "./LoadingText.scss";
 
 interface Props {
-	text?: string;
-	dotsNum?: number;
+	readonly text?: string;
 }
 
-const LoadingText = ({ text = "Loading", dotsNum = 5 }: Props) => {
-	const [dots, setDots] = useState(".");
-
-	useEffect(() => {
-		const timer = setInterval(() => {
-			setDots((prev) => (prev.length >= dotsNum ? "." : prev + "."));
-		}, 500);
-
-		return () => clearInterval(timer);
-	}, [dotsNum]);
-
-	return <>{text + dots}</>;
-};
+/**
+ * Text with animated dots after it. The dots are CSS and hidden from screen readers, so in a live region the text is
+ * announced once rather than every time a dot appears.
+ */
+const LoadingText = ({ text = "Loading" }: Props) => (
+	<span className="loadingText">
+		<span>{text}</span>
+		<span className="loadingText__dots" aria-hidden="true">
+			<span />
+			<span />
+			<span />
+		</span>
+	</span>
+);
 
 export default LoadingText;

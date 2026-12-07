@@ -3,6 +3,7 @@ import Button from "../../components/button/Button";
 import TextArea from "../../components/form/textArea/TextArea";
 import TextInput from "../../components/form/textInput/TextInput";
 import { MCPClient } from "../../fetch/MCPClient";
+import { useDocumentTitle } from "../../hooks";
 import "./MCPTestPage.scss";
 
 type ActionType = "initialize" | "tools/list" | "tools/call" | "request";
@@ -25,6 +26,7 @@ const parseJsonObject = (input: string): Record<string, unknown> => {
 };
 
 const MCPTestPage = () => {
+	useDocumentTitle("MCP method tester");
 	const [initializeParams, setInitializeParams] = useState(
 		'{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"main-ui","version":"0.1.0"}}',
 	);
@@ -119,7 +121,9 @@ const MCPTestPage = () => {
 					value={initializeParams}
 					onChange={(newValue) => setInitializeParams(newValue)}
 				/>
-				<Button text="Run initialize" onSubmit={handleInitialize} loading={activeAction === "initialize"} />
+				<Button onClick={handleInitialize} loading={activeAction === "initialize"}>
+					Run initialize
+				</Button>
 			</section>
 
 			<section className="mcpPage__panel">
@@ -130,7 +134,9 @@ const MCPTestPage = () => {
 					value={toolsListParams}
 					onChange={(newValue) => setToolsListParams(newValue)}
 				/>
-				<Button text="Run tools/list" onSubmit={handleToolsList} loading={activeAction === "tools/list"} />
+				<Button onClick={handleToolsList} loading={activeAction === "tools/list"}>
+					Run tools/list
+				</Button>
 			</section>
 
 			<section className="mcpPage__panel">
@@ -148,7 +154,9 @@ const MCPTestPage = () => {
 					value={toolArgs}
 					onChange={(newValue) => setToolArgs(newValue)}
 				/>
-				<Button text="Run tools/call" onSubmit={handleCallTool} loading={activeAction === "tools/call"} />
+				<Button onClick={handleCallTool} loading={activeAction === "tools/call"}>
+					Run tools/call
+				</Button>
 			</section>
 
 			<section className="mcpPage__panel">

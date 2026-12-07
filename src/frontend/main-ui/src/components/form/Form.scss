@@ -1,9 +1,11 @@
 .form {
-	> div:not(:last-child) {
-		margin-bottom: 0.25rem;
-	}
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
 
-	.Button {
-		margin-top: 0.25rem;
+	&__fields {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
 	}
 }
