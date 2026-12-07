@@ -65,9 +65,6 @@ const ModelCard = ({ details, selected }: { details: ModelDetails; selected: boo
 					<p>
 						<strong>Best for:</strong> {description.bestFor}
 					</p>
-					<p>
-						<strong>Keep in mind:</strong> {description.tradeOffs}
-					</p>
 				</>
 			) : (
 				<p className="modelInfoNoDescription">
@@ -129,7 +126,7 @@ const ModelInfo = ({ models, details, selectedModel }: Props) => {
 					</button>
 				</div>
 				<p className="modelInfoIntro">
-					Models with more parameters usually give better answers, but reply more slowly and need more memory.
+					Models with more parameters usually give better answers, but reply more slowly.
 					Switch model with the list next to the prompt box.
 				</p>
 				<ul>
