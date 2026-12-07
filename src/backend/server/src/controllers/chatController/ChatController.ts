@@ -117,13 +117,14 @@ export class ChatController extends BaseController {
 
 		// Streaming clients get the new chat's name as soon as it is ready, so they can show it while the answer is
 		// still being written. It is only sent if it succeeds; `done` always carries the name the chat is saved under.
-		if (mode === "stream" && chatNamePromise) {
+		if (mode === "stream" && chatNamePromise !== undefined) {
 			void chatNamePromise.then((title) => {
 				if (title.ok && !isCancelled()) {
 					events.send("name", { name: title.data.title });
 				}
 			});
 		}
+
 		const run = await measure("Agent run", () =>
 			mode === "stream"
 				? this.agentClient.runStream(runRequest, {
