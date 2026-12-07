@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { User } from "../models/user";
 import { userCookieKey } from "../helpers/constants";
 import { Notification } from "../types/notification";
+import { isTokenExpired, readStoredUser, refreshSession, signOut, subscribeToSession } from "../auth/session";
 
 interface AuthState {
 	user: User | null;
@@ -27,10 +28,25 @@ export function GlobalProvider({ children }: { children: React.ReactNode }) {
 	const [user, setUserState] = useState<AuthState["user"]>(null);
 	const [notifications, setNotifications] = useState<NotificationsState["notifications"]>([]);
 
+	useEffect(
+		() =>
+			subscribeToSession({
+				onRefreshed: (refreshedUser) => setUserState(refreshedUser),
+				onExpired: () => setUserState(null),
+			}),
+		[],
+	);
+
 	useEffect(() => {
-		window.cookieStore.get(userCookieKey).then((cookie: CookieListItem | null) => {
-			if (cookie?.name === userCookieKey && cookie.value) {
-				setUserState(JSON.parse(cookie.value));
+		readStoredUser().then((storedUser) => {
+			if (!storedUser) {
+				return;
+			}
+			setUserState(storedUser);
+			// Coming back after a while: find out now whether the session can be refreshed, rather than show the user
+			// as signed in until their next request fails.
+			if (storedUser.token && isTokenExpired(storedUser.token)) {
+				void refreshSession();
 			}
 		});
 	}, []);
@@ -41,7 +57,7 @@ export function GlobalProvider({ children }: { children: React.ReactNode }) {
 	};
 
 	const logoutUser = async () => {
-		await window.cookieStore.delete(userCookieKey);
+		await signOut();
 		setUserState(null);
 	};
 
