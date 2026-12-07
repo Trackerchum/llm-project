@@ -131,6 +131,19 @@ describe("OllamaClient", () => {
 		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ model: "m", prompt: "hi", stream: false });
 	});
 
+	it("sends model options with generate requests", async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ response: "Hello" }));
+
+		await client.generate("hi", "m", { num_ctx: 8192 });
+
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+			model: "m",
+			prompt: "hi",
+			stream: false,
+			options: { num_ctx: 8192 },
+		});
+	});
+
 	it("sends chat requests and returns the payload", async () => {
 		const payload = { model: "m", created_at: "now", message: { role: "assistant", content: "yo" } };
 		fetchMock.mockResolvedValue(jsonResponse(payload));

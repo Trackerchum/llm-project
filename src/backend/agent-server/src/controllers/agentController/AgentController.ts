@@ -120,7 +120,9 @@ export class AgentController extends Controller {
 			}
 
 			const { model, prompt } = validationResult.value;
-			return this.respond(res, async () => ({ title: await generateTitle(this.deps.ollama, model, prompt) }));
+			return this.respond(res, async () => ({
+				title: await generateTitle(this.deps.ollama, model, prompt, this.deps.modelOptions),
+			}));
 		});
 
 		app.post(`${this.baseUrl}/generate`, async (req, res) => {
@@ -130,7 +132,9 @@ export class AgentController extends Controller {
 			}
 
 			const { model, prompt } = validationResult.value;
-			return this.respond(res, async () => ({ response: await generateText(this.deps.ollama, model, prompt) }));
+			return this.respond(res, async () => ({
+				response: await generateText(this.deps.ollama, model, prompt, this.deps.modelOptions),
+			}));
 		});
 
 		app.get(`${this.baseUrl}/models`, async (_req, res) =>
