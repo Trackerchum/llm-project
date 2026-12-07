@@ -99,8 +99,9 @@ export class UserController extends BaseController {
 				const email = await takeRefreshToken(this.redisClient, req);
 				const user = email ? await this.getUser(email) : null;
 
+				// The cookie is left alone: when two tabs refresh at once, the one that loses the race must not clear the
+				// new cookie the other has just been given. A used or unknown token is useless anyway.
 				if (!user) {
-					await revokeRefreshToken(this.redisClient, req, res);
 					return res.status(401).send("Your session has expired. Please log in again.");
 				}
 

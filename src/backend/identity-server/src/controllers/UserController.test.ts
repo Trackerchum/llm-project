@@ -131,7 +131,8 @@ describe("UserController sessions", () => {
 		const response = await refresh(token);
 
 		expect(response.status).toBe(401);
-		expect(refreshCookie(response)).toBe("");
+		// Leaves the cookie alone, as another tab may have just been given a new one.
+		expect(refreshCookie(response)).toBeUndefined();
 	});
 
 	it("refuses a request without a refresh token", async () => {
