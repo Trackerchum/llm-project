@@ -297,6 +297,17 @@ const ChatPage = () => {
 										: undefined,
 								},
 						),
+					// Show a new chat's name while its answer is still being written.
+					onName: (name) => {
+						if (abortController.signal.aborted) {
+							return;
+						}
+						setChatHistories((prev) =>
+							prev.map((chatHistory) =>
+								chatHistory.id === chatId ? { ...chatHistory, name } : chatHistory,
+							),
+						);
+					},
 				},
 				{ signal: abortController.signal },
 			)
@@ -372,7 +383,12 @@ const ChatPage = () => {
 				) {
 					return chatHistory;
 				}
-				return { ...chatHistory, messages: chatHistory.messages.slice(0, -1) };
+				return {
+					...chatHistory,
+					// A new chat may already have been named after the prompt being taken back.
+					name: chatHistory.id === "" ? newChatText : chatHistory.name,
+					messages: chatHistory.messages.slice(0, -1),
+				};
 			}),
 		);
 		// Don't overwrite anything typed since.

@@ -15,6 +15,8 @@ export type StreamPromptHandlers = {
 	onWebSearch?: (queries: string[]) => void;
 	/** The web search finished; `sources` are the pages the answer will be based on (none if it found nothing). */
 	onWebSearchResult?: (sources: Array<{ title: string; url: string }>) => void;
+	/** A new chat has been named, usually before the answer is complete. The final result carries the name too. */
+	onName?: (name: string) => void;
 };
 
 export type StreamPromptResult =
@@ -160,6 +162,9 @@ export class ChatClient {
 						break;
 					case "web_search_result":
 						handlers.onWebSearchResult?.(payload.sources);
+						break;
+					case "name":
+						handlers.onName?.(payload.name);
 						break;
 					case "done":
 						result = { ok: true, data: payload as SubmitPromptResponse };
