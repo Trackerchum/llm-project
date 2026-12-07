@@ -10,7 +10,8 @@ const app = express();
 // Requests arrive through the NGINX proxy on a private Docker network. Trust its X-Forwarded-* headers so req.ip and
 // req.secure describe the client, not the proxy.
 app.set("trust proxy", "loopback, linklocal, uniquelocal");
-app.use(express.json());
+// Chat messages can carry images (see MAX_IMAGES_PER_MESSAGE and MAX_IMAGE_BYTES), base64-encoded.
+app.use(express.json({ limit: "25mb" }));
 
 const port = parseInt(process.env.API_PORT, 10);
 

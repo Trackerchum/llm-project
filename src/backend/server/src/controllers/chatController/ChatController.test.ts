@@ -1,14 +1,19 @@
 import express from "express";
 import { Server } from "node:http";
 import { AddressInfo } from "node:net";
+import { imageIdOf } from "../../chatImages";
 import { ChatController } from "./ChatController";
 
 const mockGetHistory = jest.fn();
 const mockSaveHistory = jest.fn();
+const mockGetImages = jest.fn();
+const mockSaveImages = jest.fn();
 
 jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
 	getUserChatHistoryById: (...args: unknown[]) => mockGetHistory(...args),
 	saveUserChatHistory: (...args: unknown[]) => mockSaveHistory(...args),
+	getUserChatImages: (...args: unknown[]) => mockGetImages(...args),
+	saveUserChatImages: (...args: unknown[]) => mockSaveImages(...args),
 }));
 
 // Authentication is covered elsewhere; here any request is signed in as user "user-1", unless a test signs out.
@@ -36,6 +41,7 @@ describe("ChatController", () => {
 		hashTakeAll: jest.fn(),
 		hashSetWithExpiry: jest.fn(),
 		hashDelete: jest.fn(),
+		delete: jest.fn(),
 		expire: jest.fn(),
 	};
 	let server: Server;
@@ -61,7 +67,11 @@ describe("ChatController", () => {
 		Object.values(agentClient).forEach((mock) => mock.mockReset());
 		mockGetHistory.mockReset();
 		mockSaveHistory.mockReset();
+		mockGetImages.mockReset();
+		mockSaveImages.mockReset();
 		Object.values(redisClient).forEach((mock) => mock.mockReset());
+		// Like Redis: a hash that does not exist reads as empty.
+		redisClient.hashGetAll.mockResolvedValue({});
 		mockSignedIn = true;
 		agentClient.listModels.mockResolvedValue({ ok: true, data: { ok: true, models: ["llama"] } });
 	});
@@ -181,6 +191,107 @@ describe("ChatController", () => {
 	it("validates the body", async () => {
 		const { status } = await chat({ prompt: "", chatId: "", model: "llama" });
 		expect(status).toBe(400);
+	});
+
+	describe("with images", () => {
+		const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString("base64");
+		const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]).toString("base64");
+		const pngId = imageIdOf(png);
+		const jpegId = imageIdOf(jpeg);
+
+		it("sends the images to the agent, then saves them apart from the chat, which refers to them by id", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "Sums" } });
+			const question = { role: "user", content: "add these up", images: [png] };
+			agentClient.run.mockResolvedValue({
+				ok: true,
+				data: { ok: true, response: "10", messages: [question, { role: "assistant", content: "10" }] },
+			});
+
+			const { status, body } = await chat({ prompt: "add these up", chatId: "", model: "llama", images: [png] });
+
+			expect(status).toBe(200);
+			expect(agentClient.run.mock.calls[0][0].messages).toEqual([question]);
+			expect(mockGetImages).not.toHaveBeenCalled();
+			expect(mockSaveImages).toHaveBeenCalledWith(mongoClient, "user-1", body.chatId, { [pngId]: png });
+			expect(mockSaveHistory).toHaveBeenCalledWith(mongoClient, "user-1", {
+				id: body.chatId,
+				name: "Sums",
+				messages: [
+					{ role: "user", content: "add these up", imageIds: [pngId] },
+					{ role: "assistant", content: "10" },
+				],
+			});
+			// Saved before the chat that refers to it.
+			expect(mockSaveImages.mock.invocationCallOrder[0]).toBeLessThan(
+				mockSaveHistory.mock.invocationCallOrder[0],
+			);
+		});
+
+		it("sends a chat's earlier images back to the agent, and only saves the new ones", async () => {
+			const earlier = { role: "user", content: "what is this?", imageIds: [pngId] };
+			mockGetHistory.mockResolvedValue({
+				id: "chat-1",
+				name: "Pictures",
+				messages: [earlier, { role: "assistant", content: "a chart" }],
+			});
+			mockGetImages.mockResolvedValue({ [pngId]: png });
+			agentClient.run.mockImplementation(async (request) => ({
+				ok: true,
+				data: {
+					ok: true,
+					response: "ok",
+					messages: [...request.messages, { role: "assistant", content: "ok" }],
+				},
+			}));
+
+			await chat({ prompt: "and this?", chatId: "chat-1", model: "llama", images: [jpeg] });
+
+			expect(mockGetImages).toHaveBeenCalledWith(mongoClient, "user-1", "chat-1", [pngId]);
+			expect(agentClient.run.mock.calls[0][0].messages).toEqual([
+				{ role: "user", content: "what is this?", images: [png] },
+				{ role: "assistant", content: "a chart" },
+				{ role: "user", content: "and this?", images: [jpeg] },
+			]);
+			expect(mockSaveImages).toHaveBeenCalledTimes(1);
+			expect(mockSaveImages.mock.calls[0][3]).toEqual({ [jpegId]: jpeg });
+			expect(mockSaveHistory.mock.calls[0][2].messages).toEqual([
+				earlier,
+				{ role: "assistant", content: "a chart" },
+				{ role: "user", content: "and this?", imageIds: [jpegId] },
+				{ role: "assistant", content: "ok" },
+			]);
+		});
+
+		it("accepts images without text, and does not try to name the chat after them", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.run.mockResolvedValue({
+				ok: true,
+				data: { ok: true, response: "A chart", messages: agentMessages },
+			});
+
+			const { status, body } = await chat({ prompt: " ", chatId: "", model: "llama", images: [png] });
+
+			expect(status).toBe(200);
+			expect(agentClient.title).not.toHaveBeenCalled();
+			expect(body.name).toBe("New chat");
+			expect(agentClient.run.mock.calls[0][0].messages).toEqual([{ role: "user", content: "", images: [png] }]);
+		});
+
+		it("rejects anything that is not a JPEG or PNG image, and too many images", async () => {
+			const gif = Buffer.from("GIF89a-image").toString("base64");
+			expect(await chat({ prompt: "hi", chatId: "", model: "llama", images: [png, gif] })).toMatchObject({
+				status: 400,
+				body: { error: "Error, image 2 must be a JPEG or PNG image." },
+			});
+			expect(await chat({ prompt: "hi", chatId: "", model: "llama", images: "x" })).toMatchObject({
+				status: 400,
+			});
+			expect(
+				await chat({ prompt: "hi", chatId: "", model: "llama", images: [png, png, png, png, png] }),
+			).toMatchObject({ status: 400, body: { error: "Error, a message can have at most 4 images." } });
+			expect(agentClient.run).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("signed in with an anonymous session left over from before signing in", () => {

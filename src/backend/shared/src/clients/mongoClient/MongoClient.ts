@@ -15,6 +15,7 @@ export class MongoClient {
 	private connectionString: string;
 	private defaultDbName?: string;
 	private chatHistoryCollectionName = "chatHistories";
+	private chatImageCollectionName = "chatImages";
 	#isConnected: boolean;
 
 	constructor(url: string, defaultDbName?: string) {
@@ -26,6 +27,8 @@ export class MongoClient {
 	}
 
 	getChatHistoryCollectionName = () => this.chatHistoryCollectionName;
+
+	getChatImageCollectionName = () => this.chatImageCollectionName;
 
 	isConnected = (): boolean => this.#isConnected;
 
@@ -66,6 +69,11 @@ export class MongoClient {
 		return measure("MongoClient findOne", () => collection.findOne(filter));
 	};
 
+	find = <T extends Document>(collectionName: string, filter: Filter<T>) => {
+		const collection = this.getDatabase().collection<T>(collectionName);
+		return measure("MongoClient find", () => collection.find(filter).toArray());
+	};
+
 	updateOne = <T extends Document>(
 		collectionName: string,
 		filter: Filter<T>,
@@ -79,6 +87,11 @@ export class MongoClient {
 	deleteOne = <T extends Document>(collectionName: string, filter: Filter<T>) => {
 		const collection = this.getDatabase().collection<T>(collectionName);
 		return measure("MongoClient deleteOne", () => collection.deleteOne(filter));
+	};
+
+	deleteMany = <T extends Document>(collectionName: string, filter: Filter<T>) => {
+		const collection = this.getDatabase().collection<T>(collectionName);
+		return measure("MongoClient deleteMany", () => collection.deleteMany(filter));
 	};
 
 	private getDatabase = (): Db => {
