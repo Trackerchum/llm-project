@@ -1,0 +1,44 @@
+// Hidden on screen, still read by screen readers.
+@mixin visually-hidden {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	padding: 0 !important;
+	margin: -1px !important;
+	overflow: hidden !important;
+	clip: rect(0, 0, 0, 0) !important;
+	white-space: nowrap !important;
+	border: 0 !important;
+}
+
+@mixin focus-ring($offset: 2px) {
+	outline: 2px solid var(--color-focus);
+	outline-offset: $offset;
+}
+
+// A bordered card on the page surface.
+@mixin card {
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	box-shadow: var(--shadow-sm);
+}
+
+// A tinted message box: info is the accent colour; success, warning and danger the status colours.
+@mixin callout($tone: warning) {
+	border: 1px solid var(--color-#{$tone}-border);
+	border-radius: var(--radius-md);
+	background: var(--color-#{$tone}-subtle);
+	color: var(--color-text);
+
+	a {
+		color: inherit;
+		font-weight: 600;
+	}
+}
+
+@mixin truncate {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

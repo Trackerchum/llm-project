@@ -2,15 +2,31 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="theme-color" content="#000000" />
-		<meta name="description" content="Web site created using create-react-app" />
-		<!--
-      manifest.json provides metadata used when your web app is installed on a
-      user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
-    -->
-		<link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
-		<title>React App</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#ffffff" />
+		<meta name="color-scheme" content="light dark" />
+		<meta
+			name="description"
+			content="Chat with open AI models: pick a model, ask a question and watch the answer arrive as it's written."
+		/>
+		<title>Chat with AI</title>
+		<script>
+			// Apply the theme before the page paints, so it never flashes the wrong one. The key and colours match
+			// src/helpers/theme.ts.
+			(function () {
+				var theme;
+				try {
+					theme = localStorage.getItem("theme");
+				} catch (e) {}
+				if (theme !== "light" && theme !== "dark") {
+					theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+				}
+				document.documentElement.dataset.theme = theme;
+				document
+					.querySelector('meta[name="theme-color"]')
+					.setAttribute("content", theme === "dark" ? "#0e0f11" : "#ffffff");
+			})();
+		</script>
 	</head>
 	<body>
 		<noscript>You need to enable JavaScript to run this app.</noscript>
