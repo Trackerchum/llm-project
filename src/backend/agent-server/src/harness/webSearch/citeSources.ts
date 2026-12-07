@@ -15,16 +15,14 @@ const citedSourceIds = (answer: string, sources: Source[]): number[] => {
 };
 
 /**
- * The list of sources to append to an answer: the sources it cites, or every source handed to the model if it
- * cited none (small models often forget to). Empty if there were no sources.
+ * The list of sources to append to an answer: every source handed to the model, cited or not, so the reader can see
+ * everything the answer was based on. Empty if there were no sources.
  */
-const formatSourceList = (answer: string, sources: Source[]): string => {
+const formatSourceList = (sources: Source[]): string => {
 	if (!sources.length) {
 		return "";
 	}
-	const cited = citedSourceIds(answer, sources);
-	const listed = cited.length ? sources.filter((source) => cited.includes(source.id)) : sources;
-	return `\n\nSources:\n${listed.map((source) => `[${source.id}] ${source.title} - ${source.url}`).join("\n")}`;
+	return `\n\nSources:\n${sources.map((source) => `[${source.id}] ${source.title} - ${source.url}`).join("\n")}`;
 };
 
 export { citedSourceIds, formatSourceList };

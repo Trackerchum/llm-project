@@ -86,7 +86,7 @@ const runAgent = async (
 		}
 
 		const finish = (answer: string): AgentRunSuccess => {
-			const sourceList = webSearch ? formatSourceList(answer, webSearch.context.sources) : "";
+			const sourceList = webSearch ? formatSourceList(webSearch.context.sources) : "";
 			if (sourceList) {
 				stream?.delta(sourceList);
 			}

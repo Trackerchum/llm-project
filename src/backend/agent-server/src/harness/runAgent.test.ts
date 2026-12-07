@@ -384,7 +384,7 @@ describe("runAgent", () => {
 			return { chat, requests };
 		};
 
-		it("searches, shows the model the results with the question, and lists the cited sources", async () => {
+		it("searches, shows the model the results with the question, and lists every source", async () => {
 			const ollama = makeRecordingOllama(
 				plan(true, ["2026 world cup winner"]),
 				assistant({ content: "Spain won [1]." }),
@@ -412,7 +412,8 @@ describe("runAgent", () => {
 			);
 			expect(shownQuestion.content).toContain("Message: Who won the 2026 world cup?");
 
-			const sourceList = "\n\nSources:\n[1] Final report - https://news.example/final";
+			const sourceList =
+				"\n\nSources:\n[1] Final report - https://news.example/final\n[2] Squads - https://news.example/squads";
 			expect(result.response).toBe(`Spain won [1].${sourceList}`);
 			// The transcript keeps the question as asked, with a record of only the cited evidence.
 			expect(result.messages.slice(1)).toEqual([

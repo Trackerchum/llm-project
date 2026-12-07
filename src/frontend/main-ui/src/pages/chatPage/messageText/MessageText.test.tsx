@@ -18,12 +18,14 @@ describe("splitSources", () => {
 					title: "Best Video Games of 2026 So Far: From GTA VI to Zelda",
 					url: "https://www.esquire.com/entertainment/a74481334/best-video-games/",
 					site: "esquire.com",
+					cited: true,
 				},
 				{
 					id: 4,
 					title: "The Best Games of 2026",
 					url: "https://www.ign.com/articles/the-best-video-games-of-2026",
 					site: "ign.com",
+					cited: false,
 				},
 			],
 		});
@@ -34,6 +36,22 @@ describe("splitSources", () => {
 			"Answer.\n\nSources:\n[1] Spain - Brazil: match report - https://news.example/a",
 		);
 		expect(sources[0]).toMatchObject({ title: "Spain - Brazil: match report", url: "https://news.example/a" });
+	});
+
+	it("marks the sources the answer cites, including grouped citations", () => {
+		const { sources } = splitSources(
+			"A [2]. B [1, 4]. C [9].\n\nSources:\n" +
+				[
+					"[1] One - https://one.example",
+					"[2] Two - https://two.example",
+					"[3] Three - https://three.example",
+				].join("\n"),
+		);
+		expect(sources.map((source) => [source.id, source.cited])).toEqual([
+			[1, true],
+			[2, true],
+			[3, false],
+		]);
 	});
 
 	it("falls back to the site for a blank title", () => {
@@ -64,6 +82,21 @@ describe("MessageText", () => {
 		expect(link).toHaveAttribute("rel", "noopener noreferrer");
 		expect(within(list).getAllByRole("listitem")).toHaveLength(2);
 		expect(screen.queryByText(/https:\/\//)).not.toBeInTheDocument();
+	});
+
+	it("marks the sources the answer does not cite", () => {
+		render(<MessageText text={answer} />);
+
+		const [cited, uncited] = within(screen.getByRole("list", { name: "Sources" })).getAllByRole("listitem");
+		expect(within(cited).queryByText("not cited")).not.toBeInTheDocument();
+		expect(within(uncited).getByText("not cited")).toBeInTheDocument();
+	});
+
+	it("does not mark sources when the answer cites none of them", () => {
+		render(<MessageText text={answer.replace(" [3]", "")} />);
+
+		expect(screen.queryByText("not cited")).not.toBeInTheDocument();
+		expect(within(screen.getByRole("list", { name: "Sources" })).getAllByRole("listitem")).toHaveLength(2);
 	});
 
 	it("shows plain text as it is", () => {
