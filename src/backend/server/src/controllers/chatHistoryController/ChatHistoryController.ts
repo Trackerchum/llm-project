@@ -55,6 +55,8 @@ export class ChatHistoryController extends BaseController {
 					}
 					res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
 					res.setHeader("X-Content-Type-Options", "nosniff");
+					// Whose image it is depends on these as well as the URL.
+					res.setHeader("Vary", "X-Access-Token, Cookie");
 					return res.type(type).send(bytes);
 				} catch (error) {
 					return res.status(500).json({ ok: false, error: `Error fetching image: ${error}` });
