@@ -30,7 +30,7 @@ const listFacts = (details: ModelDetails, knowledgeCutoff?: string): Array<[stri
 			"Context window",
 			details.contextLength !== undefined ? formatContextLength(details.contextLength) : undefined,
 		],
-		["Can do", details.capabilities?.length ? formatCapabilities(details.capabilities) : undefined],
+		["Supports", details.capabilities?.length ? formatCapabilities(details.capabilities) : undefined],
 		["Knows about events up to", knowledgeCutoff],
 		["Size on disk", details.sizeBytes !== undefined ? formatBytes(details.sizeBytes) : undefined],
 		["Quantization", details.quantization !== undefined ? formatQuantization(details.quantization) : undefined],
