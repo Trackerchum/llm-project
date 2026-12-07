@@ -154,4 +154,43 @@
 		align-self: flex-start;
 		font-weight: 600;
 	}
+
+	.modelInfoMore {
+		> summary {
+			display: inline-flex;
+			align-items: center;
+			gap: var(--space-1);
+			color: var(--color-link);
+			font-weight: 600;
+			list-style: none;
+			cursor: pointer;
+
+			&::-webkit-details-marker {
+				display: none;
+			}
+
+			&:hover {
+				text-decoration: underline;
+			}
+
+			@media (pointer: coarse) {
+				min-height: var(--control-height);
+			}
+
+			svg {
+				transition: transform var(--duration-fast) ease;
+			}
+		}
+
+		&[open] > summary svg {
+			transform: rotate(180deg);
+		}
+	}
+
+	.modelInfoMoreBody {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
 }

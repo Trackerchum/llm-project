@@ -234,7 +234,7 @@ To add a model:
 
 1. Append it to the space-delimited list in `OLLAMA_MODELS`, for example `OLLAMA_MODELS: "model-a model-b model-c"`. Use the name and tag from [ollama.com/library](https://ollama.com/library), such as `qwen3:4b`. To chat with it, it needs the **tools** capability on its Ollama page: the agent always offers the model its MCP tools, and Ollama rejects the request if the model can't take them.
 2. Rerun `npm run dev` in root so `llm-ollama-init` runs again and pulls the new models. They then appear in the chat page's model list.
-3. Optionally, describe it for users. The **?** button next to the model list opens a panel describing each model. The facts in it (parameters, context window, size, quantization, what it can do) come from Ollama, so they appear for any model without changes. The "Best for" and "Keep in mind" notes can't come from Ollama, so they are written by hand in `src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts`, keyed by the exact model name and tag. A model with no entry there shows its facts with a link to its page on Ollama instead.
+3. Optionally, describe it for users. The **?** button next to the model list opens a panel describing each model. The facts in it (parameters, context window, size, quantization, what it can do) come from Ollama, so they appear for any model without changes. The summary and "Best for" notes can't come from Ollama, so they are written by hand in `src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts`, keyed by the exact model name and tag. A model with no entry there shows its facts with a link to its page on Ollama instead.
 
 If the panel says a model can't chat (an embedding model, for example), it can't be used from the chat page.
 
