@@ -2,7 +2,14 @@ import { Client } from "./Client";
 import { FetcherResponse } from "./fetcher";
 import { readServerSentEvents } from "./readServerSentEvents";
 
-type SubmitPromptPayload = { prompt: string; chatId: string; model: string };
+type SubmitPromptPayload = {
+	/** May be empty if there are images. */
+	prompt: string;
+	chatId: string;
+	model: string;
+	/** Base64-encoded JPEG or PNG images (no `data:` prefix), at most 4. */
+	images?: string[];
+};
 
 export type StreamPromptHandlers = {
 	/** More text of the answer. */
@@ -53,6 +60,8 @@ export type ChatHistoriesResponse = {
 		messages: Array<{
 			role: "system" | "user" | "assistant" | "tool";
 			content: string;
+			/** Images attached to a user message, fetched with `getChatImage`. */
+			imageIds?: string[];
 			tool_name?: string;
 			tool_calls?: unknown[];
 		}>;
@@ -186,6 +195,14 @@ export class ChatClient {
 
 	deleteChatHistory = async (chatId: string, options: RequestInit = {}) => {
 		return this.chatHistoryClient.delete<DeleteChatHistoryResponse>(`/${encodeURIComponent(chatId)}`, options);
+	};
+
+	/** An image attached to a message of a saved chat. */
+	getChatImage = async (chatId: string, imageId: string, options: RequestInit = {}) => {
+		return this.chatHistoryClient.get<Blob>(
+			`/${encodeURIComponent(chatId)}/images/${encodeURIComponent(imageId)}`,
+			options,
+		);
 	};
 
 	getAvailableModels = async (options: RequestInit = {}) => {

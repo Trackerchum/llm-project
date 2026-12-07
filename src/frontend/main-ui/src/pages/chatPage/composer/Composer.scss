@@ -1,4 +1,5 @@
 @use "../../../styles/breakpoints" as bp;
+@use "../../../styles/mixins";
 
 .composer {
 	display: flex;
@@ -18,6 +19,84 @@
 		box-shadow:
 			0 0 0 3px var(--color-accent-subtle),
 			var(--shadow-md);
+	}
+
+	// Images being dragged over it can be dropped here.
+	&--dropTarget {
+		border-color: var(--color-accent);
+		border-style: dashed;
+		background: var(--color-accent-subtle);
+	}
+
+	&__attachments {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: 0;
+		padding: var(--space-1) var(--space-1) 0;
+		list-style: none;
+	}
+
+	&__attachment {
+		position: relative;
+		flex: 0 0 auto;
+	}
+
+	&__attachmentImage {
+		display: block;
+		width: 4rem;
+		height: 4rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		object-fit: cover;
+	}
+
+	&__removeAttachment {
+		position: absolute;
+		top: calc(-1 * var(--space-2));
+		right: calc(-1 * var(--space-2));
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		padding: 0;
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius-full);
+		background: var(--color-surface-raised);
+		color: var(--color-text);
+		cursor: pointer;
+
+		&:hover {
+			background: var(--color-surface-hover);
+		}
+
+		&:focus-visible {
+			@include mixins.focus-ring;
+		}
+
+		// A bigger target for a finger, reaching out past the visible circle.
+		@media (pointer: coarse) {
+			&::after {
+				content: "";
+				position: absolute;
+				inset: -0.625rem;
+			}
+		}
+	}
+
+	&__note {
+		@include mixins.callout(warning);
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		font-size: var(--text-sm);
+
+		.icon {
+			flex: 0 0 auto;
+			margin-top: 0.1em;
+		}
 	}
 
 	&__input {

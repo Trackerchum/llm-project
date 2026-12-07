@@ -1,0 +1,42 @@
+.messageImages {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	// Space between the images and the text under them, when there is any.
+	&:not(:last-child) {
+		margin-bottom: var(--space-2);
+	}
+
+	&__item {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	&__image {
+		display: block;
+		max-width: 100%;
+		max-height: 14rem;
+		border-radius: var(--radius-md);
+		object-fit: contain;
+	}
+
+	&__placeholder {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 8rem;
+		height: 8rem;
+		border-radius: var(--radius-md);
+		background: var(--color-surface-muted);
+		color: var(--color-text-subtle);
+	}
+
+	&__placeholder--loading .icon {
+		opacity: 0.5;
+	}
+}

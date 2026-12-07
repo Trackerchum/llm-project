@@ -11,7 +11,9 @@ import Button from "../../components/button";
 import Icon from "../../components/icon";
 import { Guid } from "../../helpers/Guid";
 import { useDocumentTitle, useMediaQuery } from "../../hooks";
-import Composer from "./composer";
+import { maxImagesPerMessage, PreparedImage, prepareImage } from "../../helpers/prepareImage";
+import Composer, { Attachment } from "./composer";
+import MessageImages from "./messageImages";
 import MessageText from "./messageText";
 
 const chatClient = new ChatClient();
@@ -29,11 +31,15 @@ type StreamingReply = {
 	activity?: string;
 };
 
+/** An image attached to the message being written, ready to send. */
+type PendingImage = Attachment & PreparedImage;
+
 /** The prompt currently being answered. */
 type Submission = {
 	abortController: AbortController;
 	chatId: string;
 	prompt: string;
+	images: PendingImage[];
 };
 
 const ChatPage = () => {
@@ -43,6 +49,9 @@ const ChatPage = () => {
 	const [isFetchingChatHistories, setIsFetchingChatHistories] = useState(false);
 	const [isSubmittingPrompt, setIsSubmittingPrompt] = useState(false);
 	const [promptText, setPromptText] = useState("");
+	const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
+	/** How many batches of images are still being prepared. */
+	const [imagesBeingAdded, setImagesBeingAdded] = useState(0);
 	const [availableModels, setAvailableModels] = useState<string[]>([]);
 	const [modelDetails, setModelDetails] = useState<ModelDetails[]>([]);
 	const [selectedModel, setSelectedModel] = useState("");
@@ -178,6 +187,14 @@ const ChatPage = () => {
 							.map((message) => ({
 								host: message.role as "user" | "assistant",
 								text: message.content,
+								...(message.imageIds?.length
+									? {
+											images: message.imageIds.map((imageId) => ({
+												kind: "saved" as const,
+												imageId,
+											})),
+										}
+									: {}),
 							})),
 					}));
 					// The remembered chat may belong to someone else (after signing in or out) or be gone.
@@ -241,11 +258,50 @@ const ChatPage = () => {
 		});
 	};
 
-	const submitPrompt = () => {
-		if (isSubmittingPrompt) {
+	/** Prepares picked, pasted or dropped images and attaches them to the message being written. */
+	const addImages = async (files: File[]) => {
+		const room = maxImagesPerMessage - pendingImages.length;
+		if (files.length > room) {
+			addNotification({
+				id: Guid.NewGuid(),
+				text: `A message can have up to ${maxImagesPerMessage} images.`,
+				type: "Warning",
+			});
+		}
+		const accepted = files.slice(0, Math.max(room, 0));
+		if (accepted.length === 0) {
 			return;
 		}
-		if (!promptText.trim()) {
+
+		setImagesBeingAdded((count) => count + 1);
+		try {
+			const results = await Promise.allSettled(accepted.map((file) => prepareImage(file)));
+			const added: PendingImage[] = [];
+			results.forEach((result, n) => {
+				if (result.status === "fulfilled") {
+					added.push({ id: Guid.NewGuid(), ...result.value });
+				} else {
+					addNotification({
+						id: Guid.NewGuid(),
+						text: `Couldn't attach ${accepted[n].name || "the image"}: ${result.reason?.message ?? result.reason}`,
+						type: "Error",
+					});
+				}
+			});
+			// Images added meanwhile count towards the limit too.
+			setPendingImages((current) => [...current, ...added].slice(0, maxImagesPerMessage));
+		} finally {
+			setImagesBeingAdded((count) => count - 1);
+		}
+	};
+
+	const removeImage = (id: string) => setPendingImages((current) => current.filter((image) => image.id !== id));
+
+	const submitPrompt = () => {
+		if (isSubmittingPrompt || imagesBeingAdded > 0) {
+			return;
+		}
+		if (!promptText.trim() && pendingImages.length === 0) {
 			return;
 		}
 		if (!selectedModel) {
@@ -257,6 +313,7 @@ const ChatPage = () => {
 			return;
 		}
 
+		const images = pendingImages;
 		setChatHistories((prev) =>
 			updateChatHistoryImmutable({
 				previousState: prev,
@@ -264,21 +321,30 @@ const ChatPage = () => {
 				newMessage: {
 					host: "user",
 					text: promptText,
+					...(images.length > 0
+						? { images: images.map((image) => ({ kind: "local" as const, url: image.url })) }
+						: {}),
 				},
 			}),
 		);
 		setIsSubmittingPrompt(true);
 		setPromptText("");
+		setPendingImages([]);
 		stickToBottomRef.current = true;
 
 		const chatId = stateActiveChatId;
 		const abortController = new AbortController();
-		activeSubmissionRef.current = { abortController, chatId, prompt: promptText };
+		activeSubmissionRef.current = { abortController, chatId, prompt: promptText, images };
 		setStreamingReply({ chatId, text: "" });
 
 		chatClient
 			.streamPrompt(
-				{ prompt: promptText, chatId, model: selectedModel },
+				{
+					prompt: promptText,
+					chatId,
+					model: selectedModel,
+					...(images.length > 0 ? { images: images.map((image) => image.data) } : {}),
+				},
 				{
 					onDelta: (content) =>
 						setStreamingReply(
@@ -391,8 +457,9 @@ const ChatPage = () => {
 				};
 			}),
 		);
-		// Don't overwrite anything typed since.
+		// Don't overwrite anything typed or attached since.
 		setPromptText((current) => current || submission.prompt);
+		setPendingImages((current) => (current.length > 0 ? current : submission.images));
 		setStreamingReply(null);
 		setIsSubmittingPrompt(false);
 	};
@@ -615,6 +682,9 @@ const ChatPage = () => {
 											<span className="visually-hidden">
 												{message.host === "user" ? "You said: " : "Assistant said: "}
 											</span>
+											{message.images && message.images.length > 0 && (
+												<MessageImages chatId={activeChat.id} images={message.images} />
+											)}
 											{message.host === "assistant" ? (
 												<MessageText text={message.text} />
 											) : (
@@ -673,6 +743,10 @@ const ChatPage = () => {
 								modelDetails={modelDetails}
 								selectedModel={selectedModel}
 								onModelChange={setSelectedModel}
+								attachments={pendingImages}
+								onAddImages={(files) => void addImages(files)}
+								onRemoveImage={removeImage}
+								isAddingImages={imagesBeingAdded > 0}
 							/>
 							<p className="chatPanel__disclaimer">AI can make mistakes. Check anything important.</p>
 						</div>
