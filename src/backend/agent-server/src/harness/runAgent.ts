@@ -40,12 +40,6 @@ type RunAgentOptions = {
 	signal?: AbortSignal;
 };
 
-/**
- * Runs the agent: optionally search the web and put the most relevant passages in front of the model, then loop:
- * ask the model, run any tools it calls (via MCP), feed results back, repeat until it answers. Stateless: everything
- * needed is in `request`, everything produced is in the result.
- * Throws AgentError for failures that should be reported with a specific HTTP status.
- */
 const hasImages = (message: Message) => message.role === "user" && !!message.images?.length;
 
 const withoutImages = (message: Message): Message => {
@@ -83,6 +77,12 @@ const ollamaForModel = async (request: AgentRunRequest, deps: RunAgentDeps): Pro
 	return hidingImages(deps.ollama);
 };
 
+/**
+ * Runs the agent: optionally search the web and put the most relevant passages in front of the model, then loop:
+ * ask the model, run any tools it calls (via MCP), feed results back, repeat until it answers. Stateless: everything
+ * needed is in `request`, everything produced is in the result.
+ * Throws AgentError for failures that should be reported with a specific HTTP status.
+ */
 const runAgent = async (
 	request: AgentRunRequest,
 	deps: RunAgentDeps,
