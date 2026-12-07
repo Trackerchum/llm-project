@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextFunction, Request, Response } from "express";
 import { readAccessToken, verifyToken } from "@Shared/middleware/verifyToken";
+import { readCookie } from "@Shared/helpers/readCookie";
 
 /**
  * Whose chats a request works with: a signed-in user's (kept in MongoDB), or an anonymous browser session's (kept in
@@ -12,16 +13,6 @@ export const ANONYMOUS_SESSION_COOKIE = "anonymous_session";
 
 /** 32 random bytes, base64url-encoded. Anything else in the cookie is ignored and replaced. */
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
-const readCookie = (req: Request, name: string): string | undefined => {
-	for (const part of (req.headers.cookie ?? "").split(";")) {
-		const separator = part.indexOf("=");
-		if (separator !== -1 && part.slice(0, separator).trim() === name) {
-			return part.slice(separator + 1).trim();
-		}
-	}
-	return undefined;
-};
 
 /** The anonymous session id in the request's cookie, if it has a well-formed one. */
 const readAnonymousSessionId = (req: Request): string | undefined => {

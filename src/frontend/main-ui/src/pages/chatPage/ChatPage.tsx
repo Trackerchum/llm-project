@@ -139,7 +139,8 @@ const ChatPage = () => {
 	}, [addNotification]);
 
 	useEffect(() => {
-		// Runs again when the user signs in or out (the token changes), since that changes whose chats these are.
+		// Runs again when the user signs in or out, since that changes whose chats these are. Not when their access token
+		// is refreshed: they are still the same user.
 		const abortController = new AbortController();
 
 		const fetchChatHistories = async () => {
@@ -150,6 +151,9 @@ const ChatPage = () => {
 				});
 
 				if (response.isError) {
+					if (response.signedOut) {
+						return;
+					}
 					addNotification({
 						id: Guid.NewGuid(),
 						text: `Error fetching chat histories: ${response.error.toString()}`,
@@ -214,7 +218,7 @@ const ChatPage = () => {
 		return () => {
 			abortController.abort();
 		};
-	}, [user?.token, addNotification]);
+	}, [user?.id, addNotification]);
 
 	const updateChatHistoryImmutable = (params: {
 		previousState: ChatHistory[];
@@ -302,6 +306,9 @@ const ChatPage = () => {
 					return;
 				}
 				if (!result.ok) {
+					if (result.signedOut) {
+						return;
+					}
 					addNotification({
 						id: Guid.NewGuid(),
 						text: `Error submitting prompt: ${result.error}`,
@@ -394,6 +401,9 @@ const ChatPage = () => {
 			.deleteChatHistory(chatId)
 			.then((response) => {
 				if (response.isError) {
+					if (response.signedOut) {
+						return;
+					}
 					addNotification({
 						id: Guid.NewGuid(),
 						text: `Error deleting chat history: ${response.error.toString()}`,

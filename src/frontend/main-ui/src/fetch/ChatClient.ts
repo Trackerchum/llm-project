@@ -17,7 +17,10 @@ export type StreamPromptHandlers = {
 	onWebSearchResult?: (sources: Array<{ title: string; url: string }>) => void;
 };
 
-export type StreamPromptResult = { ok: true; data: SubmitPromptResponse } | { ok: false; error: string };
+export type StreamPromptResult =
+	| { ok: true; data: SubmitPromptResponse }
+	/** `signedOut`: as for `FetcherResponse`, the session expired and the user has already been told. */
+	| { ok: false; error: string; signedOut?: boolean };
 
 /** Server errors arrive as `{ ok: false, error }` JSON; turn anything into a readable message. */
 const toErrorMessage = (error: unknown): string => {
@@ -132,7 +135,7 @@ export class ChatClient {
 		}
 
 		if (response.isError) {
-			return { ok: false, error: toErrorMessage(response.error) };
+			return { ok: false, error: toErrorMessage(response.error), signedOut: response.signedOut };
 		}
 		if (!(response.data instanceof ReadableStream)) {
 			return { ok: false, error: "The server did not stream a response." };
