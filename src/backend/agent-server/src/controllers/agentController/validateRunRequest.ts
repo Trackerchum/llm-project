@@ -32,6 +32,14 @@ const isWebSearchRecord = (value: unknown): value is WebSearchRecord =>
 		(passage) => isRecord(passage) && typeof passage.sourceId === "number" && typeof passage.text === "string",
 	);
 
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+const isImageList = (value: unknown): value is string[] =>
+	Array.isArray(value) &&
+	value.every(
+		(image) => typeof image === "string" && image.length > 0 && image.length % 4 === 0 && BASE64.test(image),
+	);
+
 const validateMessage = (value: unknown, index: number): string | null => {
 	if (!isRecord(value)) {
 		return `messages[${index}] must be an object.`;
@@ -45,6 +53,9 @@ const validateMessage = (value: unknown, index: number): string | null => {
 		case "system":
 			return null;
 		case "user":
+			if (value.images !== undefined && !isImageList(value.images)) {
+				return `messages[${index}].images must be an array of base64-encoded images.`;
+			}
 			return value.webSearch === undefined || isWebSearchRecord(value.webSearch)
 				? null
 				: `messages[${index}].webSearch is invalid.`;

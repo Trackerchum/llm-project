@@ -1,7 +1,17 @@
 import { getTelemetry, setTelemetry } from "../telemetry";
-import { buildTitlePrompt, generateText, generateTitle, listModels } from "./ollamaOperations";
+import { buildTitlePrompt, canReadImages, generateText, generateTitle, listModels } from "./ollamaOperations";
 
 describe("ollamaOperations", () => {
+	it("says a model reads images only if it has the vision capability, or Ollama does not say", async () => {
+		const showing = (result: unknown) => ({ showModel: jest.fn(async () => result) }) as never;
+		const withCapabilities = (capabilities?: string[]) => showing({ ok: true, info: { capabilities } });
+
+		await expect(canReadImages(withCapabilities(["completion", "vision"]), "m")).resolves.toBe(true);
+		await expect(canReadImages(withCapabilities(["completion"]), "m")).resolves.toBe(false);
+		await expect(canReadImages(withCapabilities(undefined), "m")).resolves.toBe(true);
+		await expect(canReadImages(showing({ ok: false, error: "down" }), "m")).resolves.toBe(true);
+	});
+
 	it("lists models with the details /api/show adds, keeping models it could not show", async () => {
 		const ollama = {
 			listModels: jest.fn(async () => ({

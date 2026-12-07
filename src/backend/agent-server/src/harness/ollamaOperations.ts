@@ -35,6 +35,18 @@ const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
 	return models.filter(canChat);
 };
 
+/**
+ * Whether a model can read images (Ollama's "vision" capability). If Ollama does not say what the model can do, it
+ * is assumed to: Ollama then reports the error itself.
+ */
+const canReadImages = async (ollama: Pick<OllamaOps, "showModel">, model: string): Promise<boolean> => {
+	const shown = await measure("Ollama show model", () => ollama.showModel(model));
+	if (shown.ok === false || shown.info.capabilities === undefined) {
+		return true;
+	}
+	return shown.info.capabilities.includes("vision");
+};
+
 const generateText = async (ollama: OllamaOps, model: string, prompt: string): Promise<string> => {
 	const result = await measure("Ollama generate", () => ollama.generate(prompt, model));
 	if (result.ok === false) {
@@ -56,4 +68,4 @@ const generateTitle = async (ollama: OllamaOps, model: string, prompt: string): 
 	return result.response.trim();
 };
 
-export { listModels, generateText, generateTitle, buildTitlePrompt, type OllamaOps };
+export { listModels, canReadImages, generateText, generateTitle, buildTitlePrompt, type OllamaOps };
