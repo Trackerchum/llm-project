@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { User, UserMethods } from "@Shared/models/user";
 import { randomUUID } from "node:crypto";
+import { issueRefreshToken, revokeRefreshToken, takeRefreshToken } from "../refreshTokens";
 
 export class UserController extends BaseController {
 	constructor(baseUrl: string) {
@@ -80,6 +81,7 @@ export class UserController extends BaseController {
 				const user = await this.getUser(reqUser.email);
 
 				if (user && (await bcrypt.compare(reqUser.password, user.password))) {
+					await issueRefreshToken(this.redisClient, req, res, user.email);
 					user.token = this.createUserToken(user);
 
 					return res.status(200).json(UserMethods.returnToBrowser(user));
@@ -87,6 +89,36 @@ export class UserController extends BaseController {
 				return res.status(401).send("Invalid Credentials");
 			} catch (err) {
 				return res.status(500).send(`There was a problem signing in. ${err}`);
+			}
+		});
+
+		// Swaps the refresh token cookie for a new access token (and a new refresh token), so a signed-in user stays
+		// signed in after their access token expires. A 401 means they have to sign in again.
+		app.post(`${this.baseUrl}/refresh`, async (req, res) => {
+			try {
+				const email = await takeRefreshToken(this.redisClient, req);
+				const user = email ? await this.getUser(email) : null;
+
+				if (!user) {
+					await revokeRefreshToken(this.redisClient, req, res);
+					return res.status(401).send("Your session has expired. Please log in again.");
+				}
+
+				await issueRefreshToken(this.redisClient, req, res, user.email);
+				user.token = this.createUserToken(user);
+
+				return res.status(200).json(UserMethods.returnToBrowser(user));
+			} catch (err) {
+				return res.status(500).send(`There was a problem refreshing the session. ${err}`);
+			}
+		});
+
+		app.post(`${this.baseUrl}/logout`, async (req, res) => {
+			try {
+				await revokeRefreshToken(this.redisClient, req, res);
+				return res.status(204).end();
+			} catch (err) {
+				return res.status(500).send(`There was a problem signing out. ${err}`);
 			}
 		});
 	};
