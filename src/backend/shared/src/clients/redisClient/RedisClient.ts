@@ -64,6 +64,25 @@ export class RedisClient {
 		return measure("RedisClient get", () => this.Client.get(key));
 	};
 
+	/** Sets a key that Redis deletes `ttlSeconds` from now. */
+	setWithExpiry = (key: string, value: string, ttlSeconds: number) => {
+		return measure("RedisClient set EX", () =>
+			this.Client.set(key, value, { expiration: { type: "EX", value: ttlSeconds } }),
+		);
+	};
+
+	/** Reads a key and deletes it in one step, so of several callers racing for the same key only one gets its value. */
+	take = (key: string): Promise<string | null> => {
+		return measure("RedisClient getDel", async () => {
+			const value = await this.Client.getDel(key);
+			return typeof value === "string" ? value : null;
+		});
+	};
+
+	delete = (key: string) => {
+		return measure("RedisClient del", () => this.Client.del(key));
+	};
+
 	hashGet = (key: string, field: string): Promise<string | null> => {
 		return measure("RedisClient hGet", async () => {
 			const value = await this.Client.hGet(key, field);
