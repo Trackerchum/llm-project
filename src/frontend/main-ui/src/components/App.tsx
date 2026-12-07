@@ -1,14 +1,11 @@
-import React, { useEffect } from "react";
-import Header from "./header";
-import Footer from "./footer";
-import "./App.scss";
+import { useEffect } from "react";
 import { RouterProvider } from "react-router-dom";
 import { router } from "../router";
-import NotificationCentre from "./notificationCentre";
 import { useNotifications } from "../globalProvider";
 import { SESSION_EXPIRED_MESSAGE, subscribeToSession } from "../auth/session";
 import { Guid } from "../helpers/Guid";
 
+/** Mounts the router; the header, footer and notifications live in the layout route (components/layout). */
 const App = () => {
 	const { addNotification } = useNotifications();
 
@@ -29,16 +26,7 @@ const App = () => {
 		[addNotification],
 	);
 
-	return (
-		<div className="App">
-			<Header />
-			<main className="container">
-				<RouterProvider router={router} />
-			</main>
-			<NotificationCentre />
-			<Footer />
-		</div>
-	);
+	return <RouterProvider router={router} />;
 };
 
 export default App;

@@ -1,0 +1,163 @@
+// Design tokens: every colour, size and shadow the components use. Components read these as CSS custom properties,
+// so a theme only has to change the values here. Each colour has a light value (in :root) and a dark one (in the
+// dark-theme mixin); add both when adding a token.
+
+@mixin light-theme {
+	color-scheme: light;
+
+	--color-bg: #ffffff;
+	--color-bg-subtle: #f7f7f8;
+	--color-surface: #ffffff;
+	--color-surface-muted: #f4f4f5;
+	--color-surface-hover: #ececef;
+	--color-surface-raised: #ffffff;
+	--color-border: #e4e4e7;
+	--color-border-strong: #a1a1aa;
+
+	--color-text: #18181b;
+	--color-text-muted: #52525b;
+	--color-text-subtle: #6b6b74;
+
+	--color-accent: #4f46e5;
+	--color-accent-hover: #4338ca;
+	--color-accent-contrast: #ffffff;
+	--color-accent-subtle: #eef2ff;
+	--color-accent-subtle-text: #3730a3;
+	--color-link: #4338ca;
+	--color-focus: #4f46e5;
+
+	--color-bubble-user: #4f46e5;
+	--color-bubble-user-text: #ffffff;
+
+	--color-success: #15803d;
+	--color-success-subtle: #f0fdf4;
+	--color-success-border: #bbf7d0;
+	--color-warning: #854d0e;
+	--color-warning-subtle: #fefce8;
+	--color-warning-border: #fde68a;
+	--color-danger: #b91c1c;
+	--color-danger-solid: #dc2626;
+	--color-danger-solid-hover: #b91c1c;
+	--color-danger-subtle: #fef2f2;
+	--color-danger-border: #fecaca;
+
+	--color-backdrop: rgb(9 9 11 / 0.4);
+	--color-hero-glow: rgb(79 70 229 / 0.12);
+
+	--shadow-sm: 0 1px 2px rgb(9 9 11 / 0.06);
+	--shadow-md: 0 4px 12px rgb(9 9 11 / 0.08), 0 1px 3px rgb(9 9 11 / 0.06);
+	--shadow-lg: 0 16px 40px rgb(9 9 11 / 0.14), 0 2px 8px rgb(9 9 11 / 0.06);
+}
+
+@mixin dark-theme {
+	color-scheme: dark;
+
+	--color-bg: #0e0f11;
+	--color-bg-subtle: #141518;
+	--color-surface: #17181b;
+	--color-surface-muted: #1f2024;
+	--color-surface-hover: #2a2b30;
+	--color-surface-raised: #1c1d21;
+	--color-border: #2b2c31;
+	--color-border-strong: #5c5d66;
+
+	--color-text: #ededef;
+	--color-text-muted: #a8a8b2;
+	--color-text-subtle: #8e8e99;
+
+	--color-accent: #818cf8;
+	--color-accent-hover: #a5b4fc;
+	--color-accent-contrast: #0b0c1a;
+	--color-accent-subtle: rgb(129 140 248 / 0.14);
+	--color-accent-subtle-text: #c7d2fe;
+	--color-link: #a5b4fc;
+	--color-focus: #a5b4fc;
+
+	--color-bubble-user: #3730a3;
+	--color-bubble-user-text: #eef2ff;
+
+	--color-success: #4ade80;
+	--color-success-subtle: rgb(34 197 94 / 0.12);
+	--color-success-border: rgb(34 197 94 / 0.35);
+	--color-warning: #facc15;
+	--color-warning-subtle: rgb(234 179 8 / 0.12);
+	--color-warning-border: rgb(234 179 8 / 0.35);
+	--color-danger: #f87171;
+	--color-danger-solid: #dc2626;
+	--color-danger-solid-hover: #ef4444;
+	--color-danger-subtle: rgb(239 68 68 / 0.12);
+	--color-danger-border: rgb(239 68 68 / 0.35);
+
+	--color-backdrop: rgb(0 0 0 / 0.6);
+	--color-hero-glow: rgb(129 140 248 / 0.16);
+
+	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+	--shadow-md: 0 4px 12px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
+	--shadow-lg: 0 16px 40px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+:root {
+	@include light-theme;
+
+	--font-sans:
+		system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue",
+		Arial, sans-serif;
+	--font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+
+	--text-xs: 0.75rem;
+	--text-sm: 0.875rem;
+	--text-base: 1rem;
+	--text-lg: 1.125rem;
+	--text-xl: 1.25rem;
+	--text-2xl: 1.5rem;
+	--text-3xl: clamp(1.75rem, 1.4rem + 1.5vw, 2.25rem);
+	--text-display: clamp(2.25rem, 1.6rem + 3vw, 3.5rem);
+
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.25rem;
+	--space-6: 1.5rem;
+	--space-8: 2rem;
+	--space-10: 2.5rem;
+	--space-12: 3rem;
+	--space-16: 4rem;
+
+	--radius-sm: 6px;
+	--radius-md: 10px;
+	--radius-lg: 14px;
+	--radius-xl: 20px;
+	--radius-full: 999px;
+
+	--control-height: 2.5rem;
+	--header-height: 3.5rem;
+	--sidebar-width: 17.5rem;
+	--content-width: 48rem;
+
+	--duration-fast: 120ms;
+	--duration-normal: 200ms;
+	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+	--z-header: 50;
+	--z-drawer: 60;
+	--z-toast: 100;
+}
+
+// Touch screens get 44px targets.
+@media (pointer: coarse) {
+	:root {
+		--control-height: 2.75rem;
+	}
+}
+
+// With no choice stored, follow the operating system (this also covers the page before any script runs).
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		@include dark-theme;
+	}
+}
+
+:root[data-theme="dark"] {
+	@include dark-theme;
+}

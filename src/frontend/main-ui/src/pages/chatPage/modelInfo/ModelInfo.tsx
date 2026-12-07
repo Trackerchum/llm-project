@@ -9,6 +9,7 @@ import {
 	modelPageLink,
 } from "./formatModelDetails";
 import { findModelDescription } from "./modelDescriptions";
+import Icon from "../../../components/icon";
 import "./ModelInfo.scss";
 
 interface Props {
@@ -93,7 +94,7 @@ const ModelCard = ({ details, selected }: { details: ModelDetails; selected: boo
 	);
 };
 
-/** A "?" button that opens a panel describing each available model. */
+/** An info button that opens a panel describing each available model. */
 const ModelInfo = ({ models, details, selectedModel }: Props) => {
 	const popoverId = useId();
 	const headingId = useId();
@@ -112,7 +113,7 @@ const ModelInfo = ({ models, details, selectedModel }: Props) => {
 				aria-label="About the available models"
 				title="What's the difference between these models?"
 			>
-				?
+				<Icon name="info" size={1.1} />
 			</button>
 			<div id={popoverId} popover="auto" className="modelInfoPopover" role="dialog" aria-labelledby={headingId}>
 				<div className="modelInfoHeader">
@@ -124,7 +125,7 @@ const ModelInfo = ({ models, details, selectedModel }: Props) => {
 						popoverTargetAction="hide"
 						aria-label="Close"
 					>
-						×
+						<Icon name="close" size={1.1} />
 					</button>
 				</div>
 				<p className="modelInfoIntro">

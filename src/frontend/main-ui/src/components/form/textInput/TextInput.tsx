@@ -1,19 +1,25 @@
-import React, { useRef } from "react";
-import HorizontalSpacer from "../../horizontalSpacer";
-import "./TextInput.scss";
+import React, { HTMLAttributes } from "react";
+import useFieldIds from "../useFieldIds";
+import { FieldError, FieldLabel } from "../FieldMessages";
+import "../Field.scss";
 
 interface Props {
 	readonly value: string;
 	readonly onChange: (newValue: string) => void;
 	readonly name: string;
-	readonly labelText?: string;
+	readonly labelText: string;
 	readonly placeholder?: string;
-	readonly onBlur?: (e: any) => void;
+	readonly onBlur?: React.FocusEventHandler<HTMLInputElement>;
 	readonly errorText?: string;
+	/** Help shown under the label, such as the rules a password must follow. */
+	readonly hint?: string;
 	readonly type?: string;
 	readonly disabled?: boolean;
-	readonly onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> | undefined;
-	readonly appendElement?: React.ReactNode;
+	readonly required?: boolean;
+	/** Lets browsers and password managers fill the field in, e.g. "email", "current-password". */
+	readonly autoComplete?: string;
+	readonly inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
+	readonly onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
 }
 
 const TextInput = ({
@@ -24,32 +30,42 @@ const TextInput = ({
 	placeholder,
 	onBlur,
 	errorText,
-	type,
+	hint,
+	type = "text",
 	disabled,
+	required,
+	autoComplete,
+	inputMode,
 	onKeyDown,
-	appendElement,
 }: Props) => {
-	const labelId = useRef(name);
+	const { id, hintId, errorId, describedBy } = useFieldIds(hint, errorText);
+
 	return (
-		<div className="textInput">
-			<div>
-				{labelText && <label htmlFor={labelId.current}>{labelText}</label>}
-				<input
-					name={name}
-					onBlur={onBlur}
-					onChange={
-						disabled ? undefined : (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)
-					}
-					type={type}
-					id={labelId.current}
-					placeholder={placeholder}
-					value={value}
-					disabled={disabled}
-					onKeyDown={onKeyDown}
-				/>
-				{appendElement}
-				{errorText ? <p>{errorText}</p> : <HorizontalSpacer />}
-			</div>
+		<div className="field">
+			<FieldLabel htmlFor={id} text={labelText} required={required} />
+			{hint && (
+				<p id={hintId} className="field__hint">
+					{hint}
+				</p>
+			)}
+			<input
+				id={id}
+				className="field__control"
+				name={name}
+				type={type}
+				value={value}
+				placeholder={placeholder}
+				disabled={disabled}
+				required={required}
+				autoComplete={autoComplete}
+				inputMode={inputMode}
+				aria-invalid={errorText ? true : undefined}
+				aria-describedby={describedBy}
+				onBlur={onBlur}
+				onChange={(e) => onChange(e.target.value)}
+				onKeyDown={onKeyDown}
+			/>
+			<FieldError id={errorId} text={errorText} />
 		</div>
 	);
 };

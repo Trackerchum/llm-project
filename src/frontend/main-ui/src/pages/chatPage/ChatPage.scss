@@ -1,190 +1,314 @@
-.chatPage {
+@use "../../styles/breakpoints" as bp;
+@use "../../styles/mixins";
+
+// The chat fills the space under the header: chat list on the left, conversation on the right.
+.chatLayout {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	height: 100%;
+}
+
+.chatNewButton {
+	justify-content: flex-start;
+	flex: 0 0 auto;
+}
+
+.chatList {
 	display: flex;
 	flex-direction: column;
-	height: calc(100vh - 8rem);
-	min-height: 0;
-	overflow: hidden;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
 
-	.anonymousNotice {
-		flex: 0 0 auto;
-		margin: 0 0 0.75rem;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid #f3d38b;
-		border-radius: 10px;
-		background: #fff8e6;
-		color: #5c4300;
-		font-size: 0.9rem;
-		text-align: left;
+	&__loading {
+		padding: var(--space-2) var(--space-3);
+		font-size: var(--text-sm);
+	}
 
-		a {
-			color: inherit;
-			font-weight: 600;
+	&__item {
+		position: relative;
+		display: flex;
+		align-items: center;
+		border-radius: var(--radius-md);
+		transition: background-color var(--duration-fast) ease;
+
+		&:hover {
+			background: var(--color-surface-hover);
+		}
+
+		&.active {
+			background: var(--color-surface-muted);
+
+			.chatList__select {
+				color: var(--color-text);
+				font-weight: 600;
+			}
 		}
 	}
 
-	.chatWindow {
+	&__select {
 		display: flex;
 		flex: 1 1 auto;
-		flex-direction: column;
-		min-height: 0;
-		overflow: hidden;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 0;
+		min-height: var(--control-height);
+		padding: var(--space-2) var(--space-3);
+		border: 0;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+		text-align: left;
+		cursor: pointer;
 
-		&.empty {
-			justify-content: center;
-		}
-
-		> div.chat {
-			background: #eee;
-			padding: 5px 10px;
-			border-radius: 20px;
-			margin-bottom: 20px;
-			display: flex;
-			flex: 1 1 auto;
-			flex-direction: column;
-			min-height: 0;
-			overflow-y: auto;
-			overflow-x: hidden;
-			max-height: none;
-			justify-content: flex-start;
-
-			.message {
-				// Messages are divs, since a source list can't go in a <p>; keep the spacing a <p> had.
-				margin: 1em 0;
-				padding: 5px 10px;
-				border-radius: 10px;
-				width: fit-content;
-				max-width: 100%;
-				white-space: pre-wrap;
-				overflow-wrap: anywhere;
-				word-break: break-word;
-
-				&.loadingMessage {
-					font-style: italic;
-					opacity: 0.9;
-				}
-
-				&.user {
-					align-self: flex-end;
-					text-align: right;
-					margin-left: 15%;
-					background: #47f047;
-				}
-
-				&.assistant {
-					align-self: flex-start;
-					text-align: left;
-					margin-right: 15%;
-					background: #cecece;
-				}
-			}
+		.icon {
+			opacity: 0.7;
 		}
 	}
 
-	.chatInputWrapper {
-		width: 100%;
+	&__name {
+		@include mixins.truncate;
+	}
 
-		.promptStopButton {
-			flex: 0 0 auto;
-			margin-left: 0.25rem;
-			padding: 0 0.75rem;
-			border: 1px solid #b4232f;
-			background: #fff2f4;
-			color: #b4232f;
-			font-family: inherit;
-			font-weight: 600;
-			cursor: pointer;
+	&__delete {
+		display: inline-flex;
+		flex: 0 0 auto;
+		align-items: center;
+		justify-content: center;
+		width: 2rem;
+		height: 2rem;
+		margin-right: var(--space-1);
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-text-muted);
+		cursor: pointer;
+		// Shown on hover or focus, so the list stays calm; always shown on touch screens, below.
+		opacity: 0;
+		transition:
+			opacity var(--duration-fast) ease,
+			background-color var(--duration-fast) ease,
+			color var(--duration-fast) ease;
 
-			&:hover {
-				background: #ffdce0;
-			}
+		&:hover {
+			background: var(--color-danger-subtle);
+			color: var(--color-danger);
 		}
 
-		&.centered {
-			max-width: 720px;
-			margin: 0 auto;
+		&:disabled {
+			cursor: progress;
+		}
+	}
+
+	&__item:hover &__delete,
+	&__item:focus-within &__delete,
+	&__item.active &__delete,
+	&__delete:disabled {
+		opacity: 1;
+	}
+
+	@media (hover: none) {
+		&__delete {
+			width: var(--control-height);
+			height: var(--control-height);
+			margin-right: 0;
+			opacity: 1;
 		}
 	}
 }
 
-.chatList {
-	list-style: none;
-	margin: 0;
-	padding: 0;
+.chatPanel {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+
+	&__toolbar {
+		display: flex;
+		flex: 0 0 auto;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 3.25rem;
+		padding: var(--space-2) var(--space-3);
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	&__title {
+		@include mixins.truncate;
+		flex: 1 1 auto;
+		min-width: 0;
+		font-size: var(--text-base);
+		font-weight: 600;
+		letter-spacing: -0.01em;
+	}
+
+	&__loading {
+		display: flex;
+		flex: 1 1 auto;
+		align-items: center;
+		justify-content: center;
+	}
+
+	&__body {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-height: 0;
+
+		&--empty {
+			justify-content: center;
+			overflow-y: auto;
+			padding-bottom: 10vh;
+		}
+	}
+
+	&__composer {
+		display: flex;
+		flex: 0 0 auto;
+		flex-direction: column;
+		gap: var(--space-2);
+		width: 100%;
+		max-width: calc(var(--content-width) + 2 * var(--space-4));
+		margin: 0 auto;
+		padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+
+		@include bp.up(sm) {
+			padding-inline: var(--space-4);
+		}
+	}
+
+	&__notice {
+		@include mixins.callout(warning);
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+		font-size: var(--text-sm);
+		line-height: 1.5;
+
+		> .icon {
+			margin-top: 0.15rem;
+			color: var(--color-warning);
+		}
+
+		p {
+			flex: 1 1 auto;
+			min-width: 0;
+		}
+	}
+
+	&__noticeDismiss {
+		display: inline-flex;
+		flex: 0 0 auto;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		margin: -0.15rem 0;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-text-muted);
+		cursor: pointer;
+
+		&:hover {
+			background: var(--color-warning-border);
+			color: var(--color-text);
+		}
+
+		@media (pointer: coarse) {
+			width: var(--control-height);
+			height: var(--control-height);
+			margin: calc(var(--space-2) * -1) 0;
+		}
+	}
+
+	&__disclaimer {
+		color: var(--color-text-subtle);
+		font-size: var(--text-xs);
+		text-align: center;
+	}
+}
+
+.chatEmpty {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-8) var(--space-4) var(--space-6);
+	text-align: center;
 
-	> li {
-		&.chatListItem {
-			display: flex;
-			align-items: center;
-			gap: 6px;
-		}
+	&__icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 3rem;
+		height: 3rem;
+		border-radius: var(--radius-lg);
+		background: var(--color-accent-subtle);
+		color: var(--color-accent-subtle-text);
+	}
 
-		> button {
-			border-radius: 10px;
-			font-size: 0.95rem;
-			cursor: pointer;
-			transition:
-				background-color 0.16s ease,
-				border-color 0.16s ease,
-				color 0.16s ease,
-				transform 0.1s ease;
-			font-family: inherit;
+	h2 {
+		font-size: var(--text-2xl);
+	}
 
-			&:active {
-				transform: translateY(1px);
-			}
+	p {
+		max-width: 28rem;
+		color: var(--color-text-muted);
+	}
+}
 
-			&.chatSelectButton {
-				display: block;
-				flex: 1 1 auto;
-				padding: 10px 12px;
-				border: 1px solid #dce3ed;
-				background: #f8fafc;
-				color: #2b3642;
-				font-weight: 500;
-				line-height: 1.2;
-				user-select: none;
-				overflow: hidden;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-				text-align: left;
+.chatMessages {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 
-				&:hover {
-					background: #edf3fb;
-					border-color: #c6d5ea;
-					color: #1f2d3d;
-				}
+	// The ring would sit on the edges of the screen; an inset one stays visible.
+	&:focus-visible {
+		outline-offset: -2px;
+	}
 
-				&.active {
-					background: #dfefff;
-					border-color: #8db7e8;
-					color: #0f4a85;
-					box-shadow: inset 3px 0 0 #2f80ed;
-				}
-			}
+	&__inner {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-6);
+		max-width: calc(var(--content-width) + 2 * var(--space-4));
+		margin: 0 auto;
+		padding: var(--space-6) var(--space-4);
+	}
+}
 
-			&.chatDeleteButton {
-				flex: 0 0 auto;
-				width: 36px;
-				padding: 10px 0;
-				border: 1px solid #f3b5bb;
-				background: #fff2f4;
-				color: #b4232f;
-				font-weight: 700;
+.message {
+	max-width: 100%;
+	line-height: 1.65;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 
-				&:hover {
-					background: #ffdce0;
-					border-color: #eb9ca5;
-					color: #8f1d26;
-				}
+	&--user {
+		align-self: flex-end;
+		max-width: min(85%, 36rem);
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl);
+		background: var(--color-bubble-user);
+		color: var(--color-bubble-user-text);
+	}
 
-				&:disabled {
-					opacity: 0.6;
-					cursor: not-allowed;
-				}
-			}
-		}
+	&--assistant {
+		align-self: stretch;
+		color: var(--color-text);
+	}
+
+	&--pending {
+		font-size: var(--text-sm);
 	}
 }

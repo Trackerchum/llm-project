@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { ChatClient } from "../../fetch";
 import { ModelDetails } from "../../fetch/ChatClient";
 import "./ChatPage.scss";
-import TextInput from "../../components/form/textInput";
 import { useAuth, useNotifications } from "../../globalProvider";
 import LoadingText from "../../components/loadingText";
 import { ChatHistory, Message } from "../../types/chat";
 import Sidebar from "../../components/sidebar";
+import Button from "../../components/button";
+import Icon from "../../components/icon";
 import { Guid } from "../../helpers/Guid";
-import ModelInfo from "./modelInfo";
+import { useDocumentTitle, useMediaQuery } from "../../hooks";
+import Composer from "./composer";
 import MessageText from "./messageText";
 
 const chatClient = new ChatClient();
-const newChatText = "New Chat";
+const newChatText = "New chat";
+const sidebarId = "chatHistorySidebar";
+/** From here up the chat list sits beside the chat; below it, it's a drawer. Matches the lg breakpoint. */
+const wideScreenQuery = "(min-width: 1024px)";
+const noticeDismissedKey = "anonymousChatNoticeDismissed";
 
 type StreamingReply = {
 	/** Id of the chat the prompt was sent from ("" for a new chat). */
@@ -44,14 +51,44 @@ const ChatPage = () => {
 	const [deletingChatIds, setDeletingChatIds] = useState<string[]>([]);
 	/** Set once the server says nobody is signed in, so these chats only last for this browser session. */
 	const [isAnonymous, setIsAnonymous] = useState(false);
+	/** The "chats aren't saved" notice, once closed, stays closed for this browser session. */
+	const [isNoticeDismissed, setIsNoticeDismissed] = useState(
+		() => window.sessionStorage.getItem(noticeDismissedKey) === "true",
+	);
 	/** The assistant reply being streamed, shown under the messages of the chat it belongs to. */
 	const [streamingReply, setStreamingReply] = useState<StreamingReply | null>(null);
 	const chatContainerRef = useRef<HTMLDivElement | null>(null);
 	/** Follow new text only while the user is at the bottom, so scrolling up to read is not interrupted. */
 	const stickToBottomRef = useRef(true);
 	const activeSubmissionRef = useRef<Submission | null>(null);
+	const isWideScreen = useMediaQuery(wideScreenQuery);
+	const [isSidebarOpen, setIsSidebarOpen] = useState(isWideScreen);
+	const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+
+	useDocumentTitle("Chat");
 
 	useEffect(() => () => activeSubmissionRef.current?.abortController.abort(), []);
+
+	// Show the chat list beside the chat on a wide screen, and tuck the drawer away on a narrow one.
+	useEffect(() => setIsSidebarOpen(isWideScreen), [isWideScreen]);
+
+	const closeSidebar = () => {
+		setIsSidebarOpen(false);
+		// Once the chat is no longer inert behind the drawer, give focus back to the button that opened it.
+		window.setTimeout(() => sidebarToggleRef.current?.focus());
+	};
+
+	const dismissNotice = () => {
+		window.sessionStorage.setItem(noticeDismissedKey, "true");
+		setIsNoticeDismissed(true);
+	};
+
+	/** On a narrow screen the drawer covers the chat, so close it once a chat is picked. */
+	const closeDrawer = () => {
+		if (!isWideScreen) {
+			setIsSidebarOpen(false);
+		}
+	};
 
 	const setActiveChatId = (chatId: string) => {
 		window.localStorage.setItem("activeChatId", chatId);
@@ -208,12 +245,15 @@ const ChatPage = () => {
 		if (isSubmittingPrompt) {
 			return;
 		}
-		if (!promptText) {
-			window.alert("Prompt text mustn't be blank");
+		if (!promptText.trim()) {
 			return;
 		}
 		if (!selectedModel) {
-			window.alert("You must select a model");
+			addNotification({
+				id: Guid.NewGuid(),
+				text: "Choose a model to send your message to.",
+				type: "Warning",
+			});
 			return;
 		}
 
@@ -405,6 +445,16 @@ const ChatPage = () => {
 	const activeMessageCount = activeChat?.messages.length ?? 0;
 	const hasMessages = activeMessageCount > 0;
 	const activeStreamingReply = streamingReply?.chatId === stateActiveChatId ? streamingReply : null;
+	const activeChatName = activeChat?.name ?? newChatText;
+	// Newest first.
+	const listedChats = [...chatHistories].reverse();
+
+	/** What the assistant is doing, for screen readers: the streaming text itself is too chatty to announce. */
+	const status = !activeStreamingReply
+		? ""
+		: activeStreamingReply.text
+			? "Assistant is replying"
+			: (activeStreamingReply.activity ?? "Assistant is thinking");
 
 	useEffect(() => {
 		stickToBottomRef.current = true;
@@ -418,171 +468,206 @@ const ChatPage = () => {
 		chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
 	}, [stateActiveChatId, activeMessageCount, isSubmittingPrompt, activeStreamingReply?.text]);
 
+	const selectChat = (chatId: string) => {
+		setActiveChatId(chatId);
+		closeDrawer();
+	};
+
+	const startNewChat = () => {
+		if (!chatHistories.some((history) => history.id === "")) {
+			setChatHistories((prev) => [...prev, { id: "", name: newChatText, messages: [] }]);
+		}
+		selectChat("");
+	};
+
 	return (
-		<Sidebar
-			children={
-				isFetchingChatHistories ? (
-					<LoadingText text="Fetching chat history" />
+		<div className="chatLayout">
+			<Sidebar
+				id={sidebarId}
+				title="Chat history"
+				isOpen={isSidebarOpen}
+				modal={!isWideScreen}
+				onClose={closeSidebar}
+			>
+				<Button variant="secondary" icon="plus" fullWidth onClick={startNewChat} className="chatNewButton">
+					New chat
+				</Button>
+				{isFetchingChatHistories ? (
+					<p className="chatList__loading">
+						<LoadingText text="Loading chats" />
+					</p>
 				) : (
-					<ul className="chatList">
-						{chatHistories.map((chatHistory) => (
-							<li key={chatHistory.id} className="chatListItem">
-								<button
-									type="button"
-									className={`chatSelectButton ${chatHistory.id === stateActiveChatId ? "active" : ""}`}
-									onClick={() => setActiveChatId(chatHistory.id)}
-								>
-									{chatHistory.name ?? chatHistory.id ?? newChatText}
-								</button>
-								{chatHistory.id && (
-									<button
-										type="button"
-										className="chatDeleteButton"
-										title="Delete chat"
-										aria-label={`Delete chat ${chatHistory.name ?? chatHistory.id}`}
-										disabled={deletingChatIds.includes(chatHistory.id)}
-										onClick={(e) => {
-											e.stopPropagation();
-											deleteChat(chatHistory.id);
-										}}
+					<nav aria-label="Chats">
+						<ul className="chatList">
+							{listedChats.map((chatHistory) => {
+								const name = chatHistory.name ?? chatHistory.id ?? newChatText;
+								const isActive = chatHistory.id === stateActiveChatId;
+								return (
+									<li
+										key={chatHistory.id}
+										className={isActive ? "chatList__item active" : "chatList__item"}
 									>
-										x
-									</button>
-								)}
-							</li>
-						))}
-						{!chatHistories.some((history) => history.id === "") && (
-							<li className="chatListItem">
-								<button
-									type="button"
-									className="chatSelectButton"
-									onClick={() => {
-										const chatHistory: ChatHistory = {
-											id: "",
-											name: newChatText,
-											messages: [],
-										};
-										setActiveChatId(chatHistory.id);
-										setChatHistories((prev) => [...prev, chatHistory]);
-									}}
-								>{`+ ${newChatText}`}</button>
-							</li>
-						)}
-					</ul>
-				)
-			}
-			page={
-				<div className="chatPage page">
-					{isFetchingChatHistories ? (
-						<LoadingText text="Fetching chat history" />
-					) : (
-						<>
-							{isAnonymous && (
-								<p className="anonymousNotice" role="note">
-									You're chatting without an account, so these chats are only kept for a while on this
-									browser. <a href="/register">Sign up</a> or <a href="/login">log in</a> to keep
-									them: they'll move into your account and be saved there.
-								</p>
-							)}
-							<div className={hasMessages ? "chatWindow" : "chatWindow empty"}>
-								{hasMessages && (
-									<div
-										className="chat"
-										ref={chatContainerRef}
-										onScroll={(e) => {
-											const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
-											stickToBottomRef.current = scrollHeight - scrollTop - clientHeight < 40;
-										}}
-									>
-										{activeChat?.messages.map((message, n) => (
-											// Messages are only ever appended, so the index is a stable key.
-											<div key={`${activeChat.id}-${n}`} className={`message ${message.host}`}>
-												{message.host === "assistant" ? (
-													<MessageText text={message.text} />
-												) : (
-													message.text
-												)}
-											</div>
-										))}
-										{activeStreamingReply &&
-											(activeStreamingReply.text ? (
-												<div className="message assistant streaming">
-													<MessageText text={activeStreamingReply.text} />
-												</div>
-											) : (
-												<div className="message assistant loadingMessage">
-													<LoadingText
-														text={activeStreamingReply.activity ?? "Assistant is thinking"}
-													/>
-												</div>
-											))}
-									</div>
-								)}
-								<div className={hasMessages ? "chatInputWrapper" : "chatInputWrapper centered"}>
-									{!hasMessages && <h2>What can I help with?</h2>}
-									<TextInput
-										labelText="Prompt: "
-										name="promptText"
-										value={promptText}
-										appendElement={
-											<>
-												<select
-													name="selectedModel"
-													className="promptModelSelect"
-													value={selectedModel}
-													disabled={availableModels.length === 0}
-													onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-														setSelectedModel(e.target.value);
-													}}
-													aria-label="Select model"
-												>
-													{availableModels.length > 0 ? (
-														availableModels.map((model) => (
-															<option key={model} value={model}>
-																{model}
-															</option>
-														))
-													) : (
-														<option value="">No models found</option>
-													)}
-												</select>
-												<ModelInfo
-													models={availableModels}
-													details={modelDetails}
-													selectedModel={selectedModel}
-												/>
-												{isSubmittingPrompt && (
-													<button
-														type="button"
-														className="promptStopButton"
-														onClick={cancelPrompt}
-														title="Stop and discard this answer (Esc)"
-													>
-														Stop
-													</button>
-												)}
-											</>
-										}
-										onChange={(newValue: string) => {
-											setPromptText(newValue);
-										}}
-										onKeyDown={(e: React.KeyboardEvent) => {
-											if (e.key === "Enter") {
-												e.preventDefault();
-												submitPrompt();
-											} else if (e.key === "Escape" && isSubmittingPrompt) {
-												e.preventDefault();
-												cancelPrompt();
-											}
-										}}
-									/>
-								</div>
-							</div>
-						</>
+										<button
+											type="button"
+											className="chatList__select"
+											aria-current={isActive ? "true" : undefined}
+											onClick={() => selectChat(chatHistory.id)}
+										>
+											<Icon name="chat" size={1} />
+											<span className="chatList__name">{name}</span>
+										</button>
+										{chatHistory.id && (
+											<button
+												type="button"
+												className="chatList__delete"
+												title="Delete chat"
+												aria-label={`Delete chat ${name}`}
+												disabled={deletingChatIds.includes(chatHistory.id)}
+												onClick={(e) => {
+													e.stopPropagation();
+													deleteChat(chatHistory.id);
+												}}
+											>
+												<Icon name="trash" size={1} />
+											</button>
+										)}
+									</li>
+								);
+							})}
+						</ul>
+					</nav>
+				)}
+			</Sidebar>
+
+			{/* Behind the open drawer on a narrow screen, so out of reach until it closes. */}
+			<div className="chatPanel" inert={!isWideScreen && isSidebarOpen}>
+				<div className="chatPanel__toolbar">
+					<Button
+						ref={sidebarToggleRef}
+						variant="ghost"
+						icon="panel"
+						iconOnly
+						aria-label="Chat history"
+						aria-expanded={isSidebarOpen}
+						aria-controls={sidebarId}
+						title={isSidebarOpen ? "Hide chat history" : "Show chat history"}
+						onClick={() => setIsSidebarOpen((open) => !open)}
+					/>
+					<h1 className="chatPanel__title">
+						<span className="visually-hidden">Chat: </span>
+						{activeChatName}
+					</h1>
+					{hasMessages && (
+						<Button
+							variant="ghost"
+							icon="plus"
+							iconOnly
+							aria-label="New chat"
+							title="New chat"
+							onClick={startNewChat}
+							className="chatPanel__newChat"
+						/>
 					)}
 				</div>
-			}
-		/>
+
+				{isFetchingChatHistories ? (
+					<div className="chatPanel__loading">
+						<LoadingText text="Loading your chats" />
+					</div>
+				) : (
+					<div className={hasMessages ? "chatPanel__body" : "chatPanel__body chatPanel__body--empty"}>
+						{hasMessages ? (
+							<div
+								className="chatMessages"
+								ref={chatContainerRef}
+								role="region"
+								aria-label="Conversation"
+								// Scrollable, so it must be reachable to scroll with the keyboard.
+								tabIndex={0}
+								onScroll={(e) => {
+									const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+									stickToBottomRef.current = scrollHeight - scrollTop - clientHeight < 40;
+								}}
+							>
+								<div className="chatMessages__inner">
+									{activeChat?.messages.map((message, n) => (
+										// Messages are only ever appended, so the index is a stable key.
+										<div
+											key={`${activeChat.id}-${n}`}
+											className={`message message--${message.host}`}
+										>
+											<span className="visually-hidden">
+												{message.host === "user" ? "You said: " : "Assistant said: "}
+											</span>
+											{message.host === "assistant" ? (
+												<MessageText text={message.text} />
+											) : (
+												message.text
+											)}
+										</div>
+									))}
+									{activeStreamingReply &&
+										(activeStreamingReply.text ? (
+											<div className="message message--assistant message--streaming">
+												<MessageText text={activeStreamingReply.text} />
+											</div>
+										) : (
+											<div className="message message--assistant message--pending">
+												<LoadingText text={activeStreamingReply.activity ?? "Thinking"} />
+											</div>
+										))}
+								</div>
+							</div>
+						) : (
+							<div className="chatEmpty">
+								<span className="chatEmpty__icon" aria-hidden="true">
+									<Icon name="sparkle" size={1.5} />
+								</span>
+								<h2>What can I help with?</h2>
+								<p>Ask a question, talk through an idea or get help with a task.</p>
+							</div>
+						)}
+
+						<div className="chatPanel__composer">
+							{isAnonymous && !isNoticeDismissed && (
+								<div className="chatPanel__notice" role="note">
+									<Icon name="info" size={1} />
+									<p>
+										Chats are only kept for a while without an account.{" "}
+										<Link to="/register">Sign up</Link> or <Link to="/login">log in</Link> to save
+										them.
+									</p>
+									<button
+										type="button"
+										className="chatPanel__noticeDismiss"
+										aria-label="Dismiss notice"
+										onClick={dismissNotice}
+									>
+										<Icon name="close" size={1} />
+									</button>
+								</div>
+							)}
+							<Composer
+								value={promptText}
+								onChange={setPromptText}
+								onSubmit={submitPrompt}
+								onCancel={cancelPrompt}
+								isBusy={isSubmittingPrompt}
+								models={availableModels}
+								modelDetails={modelDetails}
+								selectedModel={selectedModel}
+								onModelChange={setSelectedModel}
+							/>
+							<p className="chatPanel__disclaimer">AI can make mistakes. Check anything important.</p>
+						</div>
+					</div>
+				)}
+
+				<p className="visually-hidden" role="status">
+					{status}
+				</p>
+			</div>
+		</div>
 	);
 };
 

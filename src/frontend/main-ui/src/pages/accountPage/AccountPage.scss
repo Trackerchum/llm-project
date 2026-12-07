@@ -1,2 +1,63 @@
 .accountPage {
+	&__details {
+		display: flex;
+		flex-direction: column;
+		margin: 0;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+
+		> div {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-1);
+			padding: var(--space-3) var(--space-4);
+
+			& + div {
+				border-top: 1px solid var(--color-border);
+			}
+		}
+
+		dt {
+			color: var(--color-text-muted);
+			font-size: var(--text-sm);
+		}
+
+		dd {
+			margin: 0;
+			font-weight: 500;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	&__actions {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+
+	&__link {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: var(--control-height);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		color: var(--color-text);
+		font-weight: 600;
+		text-decoration: none;
+
+		&:hover {
+			background: var(--color-surface-hover);
+		}
+
+		&.primary {
+			border-color: var(--color-accent);
+			background: var(--color-accent);
+			color: var(--color-accent-contrast);
+
+			&:hover {
+				background: var(--color-accent-hover);
+			}
+		}
+	}
 }

@@ -1,0 +1,21 @@
+.themeToggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--control-height);
+	height: var(--control-height);
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition:
+		background-color var(--duration-fast) ease,
+		color var(--duration-fast) ease;
+
+	&:hover {
+		background: var(--color-surface-hover);
+		color: var(--color-text);
+	}
+}

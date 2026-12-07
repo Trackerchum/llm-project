@@ -1,0 +1,137 @@
+@use "./mixins";
+@use "./breakpoints" as bp;
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100dvh;
+	background: var(--color-bg);
+	color: var(--color-text);
+	font-family: var(--font-sans);
+	font-size: var(--text-base);
+	line-height: 1.6;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	margin: 0;
+	color: var(--color-text);
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+h1 {
+	font-size: var(--text-3xl);
+	font-weight: 700;
+}
+
+h2 {
+	font-size: var(--text-xl);
+	font-weight: 600;
+}
+
+h3 {
+	font-size: var(--text-lg);
+	font-weight: 600;
+}
+
+p {
+	margin: 0;
+}
+
+a {
+	color: var(--color-link);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+
+	&:hover {
+		text-decoration-thickness: 2px;
+	}
+}
+
+code,
+pre,
+kbd {
+	font-family: var(--font-mono);
+	font-size: 0.9em;
+}
+
+code {
+	padding: 0.1em 0.35em;
+	border-radius: var(--radius-sm);
+	background: var(--color-surface-muted);
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+img,
+svg {
+	display: block;
+	max-width: 100%;
+}
+
+:focus-visible {
+	@include mixins.focus-ring;
+}
+
+::selection {
+	background: var(--color-accent-subtle);
+	color: var(--color-text);
+}
+
+[hidden] {
+	display: none !important;
+}
+
+.visually-hidden {
+	@include mixins.visually-hidden;
+}
+
+// Centred column with side padding that grows with the screen.
+.container {
+	width: 100%;
+	max-width: 72rem;
+	margin-inline: auto;
+	padding-inline: var(--space-4);
+
+	@include bp.up(sm) {
+		padding-inline: var(--space-6);
+	}
+
+	@include bp.up(lg) {
+		padding-inline: var(--space-8);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

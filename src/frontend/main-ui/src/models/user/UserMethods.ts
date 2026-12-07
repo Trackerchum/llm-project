@@ -1,7 +1,7 @@
 import { User } from "./User";
 import { EmailHelpers } from "../../helpers/EmailHelpers";
 
-const blankFieldErrorMessage = "*This field is required";
+const blankFieldErrorMessage = "This field is required";
 
 export class UserMethods {
 	static createWithDefaultProps = (isRegister = false): User => {
@@ -48,7 +48,7 @@ export class UserMethods {
 			return blankFieldErrorMessage;
 		}
 		if (!EmailHelpers.isValid(user.email)) {
-			return "*This is not a valid email address";
+			return "Enter a valid email address, like name@example.com";
 		}
 		return "";
 	};
@@ -58,7 +58,7 @@ export class UserMethods {
 			return blankFieldErrorMessage;
 		}
 		if (!login && !/^(?=.*[A-Z])(?=.*[0-9])(?=.*[a-z]).{7,}$/.test(user.password)) {
-			return "*Password must contain at least one uppercase letter, one number and at least 7 characters";
+			return "Use at least 7 characters, including an uppercase letter, a lowercase letter and a number";
 		}
 		return "";
 	};
@@ -68,7 +68,7 @@ export class UserMethods {
 			return blankFieldErrorMessage;
 		}
 		if (user.password !== user.confirmPassword) {
-			return "*Passwords do not match";
+			return "The passwords don't match";
 		}
 		return "";
 	};

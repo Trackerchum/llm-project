@@ -1,35 +1,56 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../globalProvider";
-import HorizontalSpacer from "../../components/horizontalSpacer";
-import "./AccountPage.scss";
 import Button from "../../components/button";
+import AuthLayout from "../../components/authLayout";
+import { useDocumentTitle } from "../../hooks";
+import "./AccountPage.scss";
 
 const AccountPage = () => {
+	useDocumentTitle("Your account");
 	const navigate = useNavigate();
 	const { user, logoutUser } = useAuth();
-	if (!user && typeof window !== "undefined") {
-		navigate("/login");
+
+	if (!user) {
+		return (
+			<AuthLayout title="Your account" subtitle="You're not logged in.">
+				<div className="accountPage__actions">
+					<Link to="/login" className="accountPage__link primary">
+						Log in
+					</Link>
+					<Link to="/register" className="accountPage__link">
+						Create an account
+					</Link>
+				</div>
+			</AuthLayout>
+		);
 	}
 
+	const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ");
+
 	return (
-		<div className="accountPage page">
-			<h1>My Account</h1>
-			<HorizontalSpacer />
-			<div>
-				<p>First name: {user?.firstName}</p>
-				<p>Last name: {user?.lastName}</p>
-				<p>Email: {user?.email}</p>
-			</div>
-			<HorizontalSpacer />
+		<AuthLayout title="Your account" subtitle="The details you signed up with.">
+			<dl className="accountPage__details">
+				<div>
+					<dt>Name</dt>
+					<dd>{fullName || "Not given"}</dd>
+				</div>
+				<div>
+					<dt>Email</dt>
+					<dd>{user.email}</dd>
+				</div>
+			</dl>
 			<Button
-				text="Logout"
-				buttonType={"Cancel"}
-				onSubmit={() => {
-					logoutUser();
+				variant="secondary"
+				icon="logOut"
+				fullWidth
+				onClick={() => {
+					void logoutUser();
 					navigate("/");
 				}}
-			/>
-		</div>
+			>
+				Log out
+			</Button>
+		</AuthLayout>
 	);
 };
 

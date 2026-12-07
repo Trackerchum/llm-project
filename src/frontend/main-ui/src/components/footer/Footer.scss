@@ -1,6 +1,21 @@
-.Footer {
-	height: 2.5rem;
-	flex-shrink: 0;
-	--tw-bg-opacity: 1;
-	background-color: rgb(51 65 85 / var(--tw-bg-opacity)) /* #334155 */;
+.footer {
+	flex: 0 0 auto;
+	border-top: 1px solid var(--color-border);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+
+	&__inner {
+		padding-block: var(--space-6);
+	}
+
+	a {
+		color: var(--color-text);
+		font-weight: 600;
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
+	}
 }

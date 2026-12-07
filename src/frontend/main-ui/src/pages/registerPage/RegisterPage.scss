@@ -1,2 +1,11 @@
-.registerPage {
+@use "../../styles/breakpoints" as bp;
+
+// First and last name side by side, once there's room.
+.registerPage__names {
+	display: grid;
+	gap: var(--space-1) var(--space-4);
+
+	@include bp.up(sm) {
+		grid-template-columns: 1fr 1fr;
+	}
 }
