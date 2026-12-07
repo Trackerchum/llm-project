@@ -227,7 +227,7 @@ services:
       - server
 
   llm-ollama:
-    image: ollama/ollama:0.16.1
+    image: ollama/ollama:0.40.21
     environment:
       - OLLAMA_HOST=0.0.0.0:11434
     ports:
@@ -263,7 +263,7 @@ services:
       - agent-backends
 
   llm-ollama-init:
-    image: ollama/ollama:0.16.1
+    image: ollama/ollama:0.40.21
     depends_on:
       - llm-ollama
     restart: "no"
