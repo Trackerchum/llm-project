@@ -62,4 +62,19 @@
 		font-size: 0.8rem;
 		white-space: nowrap;
 	}
+
+	.messageSourceNote {
+		flex: 0 0 auto;
+		color: #5c6670;
+		font-size: 0.75rem;
+		font-style: italic;
+		white-space: nowrap;
+	}
+
+	.messageSourceUncited {
+		a {
+			color: #4f6a86;
+			font-weight: 400;
+		}
+	}
 }

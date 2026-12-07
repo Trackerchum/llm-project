@@ -5,6 +5,8 @@ export type MessageSource = {
 	url: string;
 	/** The site the link goes to, such as "esquire.com", so the reader can see where it leads. */
 	site: string;
+	/** Whether the answer cites it as [n] (the list holds every page the model was given, cited or not). */
+	cited: boolean;
 };
 
 export type SplitMessage = {
@@ -17,6 +19,12 @@ export type SplitMessage = {
 const sourcesHeading = "\n\nSources:\n";
 /** The title may itself contain " - ", so the URL is whatever follows the last " - " before an http(s) address. */
 const sourceLine = /^\[(\d+)\] (.*) - (https?:\/\/\S+)$/;
+
+/** Citations in the answer: [n], or several together as [n, m]. */
+const citation = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+
+const citedIds = (body: string): Set<number> =>
+	new Set(Array.from(body.matchAll(citation)).flatMap((match) => match[1].split(",").map(Number)));
 
 const siteOf = (url: string): string | undefined => {
 	try {
@@ -40,6 +48,8 @@ export const splitSources = (text: string): SplitMessage => {
 
 	const list = text.slice(start + sourcesHeading.length);
 	const lines = list.trimEnd().split("\n");
+	const body = text.slice(0, start);
+	const cited = citedIds(body);
 	const sources: MessageSource[] = [];
 	for (const line of lines) {
 		const match = sourceLine.exec(line.trim());
@@ -47,8 +57,9 @@ export const splitSources = (text: string): SplitMessage => {
 		if (!match || !site) {
 			return whole;
 		}
-		sources.push({ id: Number(match[1]), title: match[2].trim() || site, url: match[3], site });
+		const id = Number(match[1]);
+		sources.push({ id, title: match[2].trim() || site, url: match[3], site, cited: cited.has(id) });
 	}
 
-	return { body: text.slice(0, start), sources };
+	return { body, sources };
 };

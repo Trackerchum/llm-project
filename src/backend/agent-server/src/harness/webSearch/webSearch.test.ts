@@ -138,11 +138,10 @@ describe("citeSources", () => {
 		expect(citedSourceIds("A [2]. B [1, 3]. C [9]. D [2].", sources)).toEqual([2, 1, 3]);
 	});
 
-	it("lists the cited sources, or all of them if none were cited", () => {
-		expect(formatSourceList("Answer [2].", sources)).toBe("\n\nSources:\n[2] Two - https://two.com");
-		expect(formatSourceList("Answer.", sources.slice(0, 2))).toBe(
+	it("lists every source, cited or not", () => {
+		expect(formatSourceList(sources.slice(0, 2))).toBe(
 			"\n\nSources:\n[1] One - https://one.com\n[2] Two - https://two.com",
 		);
-		expect(formatSourceList("Answer.", [])).toBe("");
+		expect(formatSourceList([])).toBe("");
 	});
 });
