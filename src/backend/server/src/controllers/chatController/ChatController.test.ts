@@ -323,10 +323,12 @@ describe("ChatController", () => {
 			};
 		};
 
-		it("streams the agent's progress as server-sent events, then saves and sends done", async () => {
+		it("streams the new chat's name, then the agent's progress as server-sent events, then saves and sends done", async () => {
 			mockGetHistory.mockResolvedValue(undefined);
 			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "Greeting" } });
 			agentClient.runStream.mockImplementation(async (_request, { onEvent }) => {
+				// The answer takes longer than the name.
+				await new Promise((resolve) => setTimeout(resolve, 20));
 				onEvent({ type: "delta", content: "Hi " });
 				onEvent({ type: "discard" });
 				onEvent({ type: "delta", content: "Hi there" });
@@ -337,9 +339,10 @@ describe("ChatController", () => {
 
 			expect(status).toBe(200);
 			expect(headers.get("x-accel-buffering")).toBe("no");
-			expect(events.map((event) => event.event)).toEqual(["delta", "discard", "delta", "done"]);
-			expect(events[0].data).toEqual({ type: "delta", content: "Hi " });
-			const done = events[3].data;
+			expect(events.map((event) => event.event)).toEqual(["name", "delta", "discard", "delta", "done"]);
+			expect(events[0].data).toEqual({ name: "Greeting" });
+			expect(events[1].data).toEqual({ type: "delta", content: "Hi " });
+			const done = events[4].data;
 			expect(done).toMatchObject({ ok: true, response: "Hi there", name: "Greeting" });
 			expect(agentClient.runStream.mock.calls[0][0]).toEqual({
 				model: "llama",
@@ -353,9 +356,74 @@ describe("ChatController", () => {
 			});
 		});
 
+		it("sends the name even if the answer finishes first", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockImplementation(
+				() =>
+					new Promise((resolve) =>
+						setTimeout(() => resolve({ ok: true, data: { ok: true, title: "Greeting" } }), 20),
+					),
+			);
+			agentClient.runStream.mockImplementation(async (_request, { onEvent }) => {
+				onEvent({ type: "delta", content: "Hi there" });
+				return { ok: true, data: { ok: true, response: "Hi there", messages: agentMessages } };
+			});
+
+			const { events } = await chatStream({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(events.map((event) => event.event)).toEqual(["delta", "name", "done"]);
+			expect(events[1].data).toEqual({ name: "Greeting" });
+			expect(events[2].data).toMatchObject({ name: "Greeting" });
+		});
+
+		it("sends no name event when continuing a chat", async () => {
+			mockGetHistory.mockResolvedValue({ id: "chat-1", name: "Old name", messages: [] });
+			agentClient.runStream.mockResolvedValue({
+				ok: true,
+				data: { ok: true, response: "again", messages: agentMessages },
+			});
+
+			const { events } = await chatStream({ prompt: "more", chatId: "chat-1", model: "llama" });
+
+			expect(agentClient.title).not.toHaveBeenCalled();
+			expect(events.map((event) => event.event)).toEqual(["done"]);
+			expect(events[0].data).toMatchObject({ chatId: "chat-1", name: "Old name" });
+		});
+
+		it("sends no name event when naming fails, and saves the chat under the default name", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: false, status: 502, error: "down" });
+			agentClient.runStream.mockImplementation(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+				return { ok: true, data: { ok: true, response: "Hi there", messages: agentMessages } };
+			});
+
+			const { events } = await chatStream({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(events.map((event) => event.event)).toEqual(["done"]);
+			expect(events[0].data).toMatchObject({ name: "New chat" });
+		});
+
+		it("ends the stream with an error event if the agent fails after the name was sent", async () => {
+			mockGetHistory.mockResolvedValue(undefined);
+			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "Greeting" } });
+			agentClient.runStream.mockImplementation(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+				return { ok: false, status: 502, error: "MCP server is down" };
+			});
+
+			const { status, events } = await chatStream({ prompt: "hello", chatId: "", model: "llama" });
+
+			expect(status).toBe(200);
+			expect(events.map((event) => event.event)).toEqual(["name", "error"]);
+			expect(events[1].data).toEqual({ ok: false, error: "MCP server is down" });
+			expect(mockSaveHistory).not.toHaveBeenCalled();
+		});
+
 		it("answers with a plain JSON error if the agent fails before streaming anything", async () => {
 			mockGetHistory.mockResolvedValue(undefined);
-			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "T" } });
+			// Naming has not finished either, so nothing has been streamed.
+			agentClient.title.mockReturnValue(new Promise(() => undefined));
 			agentClient.runStream.mockResolvedValue({ ok: false, status: 502, error: "MCP server is down" });
 
 			const { status, json } = await chatStream({ prompt: "hello", chatId: "", model: "llama" });
@@ -367,7 +435,7 @@ describe("ChatController", () => {
 
 		it("ends the stream with an error event if the agent fails mid-stream, and does not persist", async () => {
 			mockGetHistory.mockResolvedValue(undefined);
-			agentClient.title.mockResolvedValue({ ok: true, data: { ok: true, title: "T" } });
+			agentClient.title.mockReturnValue(new Promise(() => undefined));
 			agentClient.runStream.mockImplementation(async (_request, { onEvent }) => {
 				onEvent({ type: "delta", content: "Hi" });
 				return { ok: false, status: 500, error: "model crashed" };
