@@ -53,8 +53,8 @@ describe("formatModelDetails", () => {
 
 describe("findModelDescription", () => {
 	it("matches the exact name, treating no tag as :latest", () => {
-		expect(findModelDescription("llama3.1:8b")).toBeDefined();
-		expect(findModelDescription("llama3.1:70b")).toBeUndefined();
+		expect(findModelDescription("qwen3.8:27b")).toBeDefined();
+		expect(findModelDescription("qwen3.8:122b")).toBeUndefined();
 		expect(findModelDescription("unknown")).toBeUndefined();
 	});
 });

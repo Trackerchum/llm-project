@@ -17,22 +17,29 @@ export type ModelDescription = {
 };
 
 const modelDescriptions: Record<string, ModelDescription> = {
-	"llama3.2:1b": {
+	"lfm3:1.7b": {
 		summary:
-			"Meta's Llama 3.2 at 1 billion parameters: a very small model made to run on modest hardware such as laptops and phones.",
+			"Liquid AI's LFM3 at 1.7 billion parameters: a very small model built for running agents locally, with a 256K-token context window.",
 		bestFor:
-			"Quick, simple questions, summarising or rewriting a piece of text, and following short instructions. The fastest model here, and fine without a GPU.",
+			"Quick questions, short instructions, summarising or rewriting text, and simple tasks that call a tool. The fastest model here: about a 1 GB download, and fine without a GPU.",
 		tradeOffs:
-			"Its small size shows: weaker reasoning, more made-up facts, and less reliable at deciding when and how to use tools. Officially supports English, German, French, Italian, Portuguese, Hindi, Spanish and Thai.",
-		knowledgeCutoff: "December 2023",
+			"Its small size shows: not recommended for coding or complex multi-step reasoning, and more likely to get facts wrong. Supports English, Arabic, Chinese, French, German, Italian, Japanese, Korean, Portuguese, Spanish, Vietnamese, Thai, Indonesian, Hindi, Russian and Polish.",
 	},
-	"llama3.1:8b": {
-		summary: "Meta's Llama 3.1 at 8 billion parameters: a capable general-purpose model.",
+	"nemotron-3.5-bolt:e4b": {
+		summary:
+			"NVIDIA's Nemotron 3.5 Bolt E4B: a compact model post-trained from Google's Gemma 4 E4B, with 8 billion parameters that run with the cost of about 4 billion.",
 		bestFor:
-			"Everyday chat, longer or multi-step questions, writing, basic coding and tasks that use tools. Gives noticeably better answers than the 1B model.",
+			"Everyday chat, following instructions, and multi-step questions that use tools such as web search. A good balance of speed and answer quality.",
 		tradeOffs:
-			"Slower, and needs around 5 GB of free memory, ideally on a GPU: on a CPU alone, replies can take a while. Officially supports English, German, French, Italian, Portuguese, Hindi, Spanish and Thai.",
-		knowledgeCutoff: "December 2023",
+			"Needs around 8 GB of free memory, ideally on a GPU: on a CPU alone, replies can take a while. Noticeably weaker than the large model on hard reasoning and coding.",
+	},
+	"qwen3.8:27b": {
+		summary:
+			"Qwen3.8 at 27 billion parameters: the largest and most capable model here, from Alibaba's Qwen family, with a 256K-token context window.",
+		bestFor:
+			"Hard or long questions, coding, research and multi-step tasks that use tools, where answer quality matters more than speed.",
+		tradeOffs:
+			"An 18 GB download that needs around 20 GB of free memory, such as a 24 GB GPU or a Mac with 32 GB, to run well. On smaller machines, or on a CPU alone, it is very slow or won't load.",
 	},
 };
 
