@@ -238,7 +238,29 @@ To add a model:
 
 If the panel says a model can't chat (an embedding model, for example), it can't be used from the chat page.
 
-Taking a model out of `OLLAMA_MODELS` doesn't delete it: models already pulled stay in the `ollama_data` volume and in the model list. To remove one, run `docker compose -f docker-compose.development.yml exec llm-ollama ollama rm <model>`.
+**What the default models need.** Ollama runs inside Docker on your own machine, so every model in `OLLAMA_MODELS` is downloaded to it and runs in its memory. Check that your machine can cope before the first `npm run dev`, and take out any model it can't run (see Removing a model below):
+
+| Model | Download | Runs well with | Keep in mind |
+|---|---|---|---|
+| `lfm3:1.7b` | 1–2 GB | any machine, even a CPU alone | The fastest model, but its small size shows: not recommended for coding or complex multi-step reasoning, and more likely to get facts wrong. Supports English, Arabic, Chinese, French, German, Italian, Japanese, Korean, Portuguese, Spanish, Vietnamese, Thai, Indonesian, Hindi, Russian and Polish. |
+| `nemotron-3.5-bolt:e4b` | about 8 GB | around 8 GB of free memory, ideally on a GPU | On a CPU alone, replies can take a while. Noticeably weaker than `qwen3.8:27b` on hard reasoning and coding. |
+| `qwen3.8:27b` | about 18 GB | around 20 GB of free memory, such as a 24 GB GPU | On smaller machines, or on a CPU alone, it is very slow or won't load. A GPU with less memory than the model runs part of it on the CPU, which is much slower. |
+| `nomic-embed-text` | about 300 MB | any machine | The embedding model for web search ranking. It isn't offered for chat. |
+
+With all four you need about 30 GB of free disk space for the `ollama_data` volume, on top of the Docker images. Docker on macOS can't use Apple GPUs, so on a Mac every model runs on the CPU, however much memory the Mac has (see [Running the LLM on a GPU](#running-the-llm-on-a-gpu)): `qwen3.8:27b` will be very slow there. To see the models you have and their sizes, run `docker compose -f docker-compose.development.yml exec llm-ollama ollama list` while the project is running.
+
+**Removing a model.** Taking a model out of `OLLAMA_MODELS` only stops it being pulled: one that is already pulled stays in the `ollama_data` volume, and in the chat page's model list. To remove it completely:
+
+1. Delete it from the space-delimited list in `OLLAMA_MODELS` in `docker-compose.development.yml`, so the next `npm run dev` doesn't pull it again.
+2. With the project running (`npm run dev`), delete the downloaded model to free its disk space. It leaves the model list the next time the chat page loads:
+
+    ```bash
+    docker compose -f docker-compose.development.yml exec llm-ollama ollama rm <model>
+    ```
+
+3. Optionally, delete its entry in `src/frontend/main-ui/src/pages/chatPage/modelInfo/modelDescriptions.ts`.
+
+To stop a model being pulled before the first run, do step 1 before running `npm run dev` for the first time: nothing is downloaded until then.
 
 If things get weird with NPM dependencies, run `docker compose -f docker-compose.development.yml down -v` to nuke it and start fresh. NOTE: This also nukes Redis, MongoDB, RedisInsight, Ollama and trace data.
 
