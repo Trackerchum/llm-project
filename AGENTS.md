@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for AI coding agents working in this repository. See [README.md](README.md) for what the project is and how to run it.
+Guidance for AI coding agents working in this repository. See [README.md](README.md) for what the project is and how to run it. Working on the frontend? Also read [src/frontend/main-ui/AGENTS.md](src/frontend/main-ui/AGENTS.md) for its design system, responsive and accessibility rules.
 
 ## Branches and parallel sessions
 
