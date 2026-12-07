@@ -1,10 +1,10 @@
-import { ButtonHTMLAttributes, ReactNode } from "react";
+import { ComponentPropsWithRef, ReactNode } from "react";
 import Icon, { IconName } from "../icon";
 import "./Button.scss";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
-interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> {
+interface Props extends Omit<ComponentPropsWithRef<"button">, "type"> {
 	readonly children?: ReactNode;
 	readonly variant?: ButtonVariant;
 	readonly size?: "sm" | "md";

@@ -1,22 +1,22 @@
 .messageSources {
-	margin-top: 0.75rem;
-	padding-top: 0.5rem;
-	border-top: 1px solid rgba(0, 0, 0, 0.12);
+	margin-top: var(--space-4);
+	padding-top: var(--space-3);
+	border-top: 1px solid var(--color-border);
 	white-space: normal;
 
 	.messageSourcesHeading {
-		margin-bottom: 0.35rem;
-		color: #4a5562;
-		font-size: 0.75rem;
+		margin-bottom: var(--space-2);
+		color: var(--color-text-muted);
+		font-size: var(--text-xs);
 		font-weight: 600;
-		letter-spacing: 0.04em;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
 	}
 
 	ol {
 		display: flex;
 		flex-direction: column;
-		gap: 0.3rem;
+		gap: var(--space-2);
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -24,28 +24,29 @@
 
 	li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.5rem;
+		gap: var(--space-1) var(--space-2);
 		min-width: 0;
-		font-size: 0.9rem;
-		line-height: 1.35;
+		font-size: var(--text-sm);
+		line-height: 1.4;
 	}
 
 	.messageSourceId {
 		flex: 0 0 auto;
 		min-width: 1.4rem;
 		padding: 0 0.3rem;
-		border-radius: 6px;
-		background: rgba(0, 0, 0, 0.09);
-		color: #3a4450;
-		font-size: 0.75rem;
+		border-radius: var(--radius-sm);
+		background: var(--color-surface-muted);
+		color: var(--color-text-muted);
+		font-size: var(--text-xs);
 		font-weight: 600;
 		text-align: center;
 	}
 
 	a {
 		min-width: 0;
-		color: #0f4a85;
+		color: var(--color-link);
 		font-weight: 500;
 		text-decoration: none;
 		overflow-wrap: anywhere;
@@ -56,25 +57,20 @@
 		}
 	}
 
-	.messageSourceSite {
+	.messageSourceSite,
+	.messageSourceNote {
 		flex: 0 0 auto;
-		color: #5c6670;
-		font-size: 0.8rem;
+		color: var(--color-text-subtle);
+		font-size: var(--text-xs);
 		white-space: nowrap;
 	}
 
 	.messageSourceNote {
-		flex: 0 0 auto;
-		color: #5c6670;
-		font-size: 0.75rem;
 		font-style: italic;
-		white-space: nowrap;
 	}
 
-	.messageSourceUncited {
-		a {
-			color: #4f6a86;
-			font-weight: 400;
-		}
+	.messageSourceUncited a {
+		color: var(--color-text-muted);
+		font-weight: 400;
 	}
 }

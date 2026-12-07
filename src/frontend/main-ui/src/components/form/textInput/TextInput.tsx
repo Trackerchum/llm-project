@@ -20,7 +20,6 @@ interface Props {
 	readonly autoComplete?: string;
 	readonly inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
 	readonly onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
-	readonly appendElement?: React.ReactNode;
 }
 
 const TextInput = ({
@@ -38,7 +37,6 @@ const TextInput = ({
 	autoComplete,
 	inputMode,
 	onKeyDown,
-	appendElement,
 }: Props) => {
 	const { id, hintId, errorId, describedBy } = useFieldIds(hint, errorText);
 
@@ -67,7 +65,6 @@ const TextInput = ({
 				onChange={(e) => onChange(e.target.value)}
 				onKeyDown={onKeyDown}
 			/>
-			{appendElement}
 			<FieldError id={errorId} text={errorText} />
 		</div>
 	);
