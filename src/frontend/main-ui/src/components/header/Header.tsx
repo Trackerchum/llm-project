@@ -17,7 +17,7 @@ const Header = () => {
 					<span className="header__logo" aria-hidden="true">
 						<Icon name="sparkle" size={1.1} />
 					</span>
-					<span>{appName}</span>
+					<span className="header__brandText">{appName}</span>
 				</Link>
 				<nav className="header__nav" aria-label="Main">
 					<NavLink to="/chat" className={navLinkClass}>

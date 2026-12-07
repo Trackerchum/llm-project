@@ -19,6 +19,7 @@ const newChatText = "New chat";
 const sidebarId = "chatHistorySidebar";
 /** From here up the chat list sits beside the chat; below it, it's a drawer. Matches the lg breakpoint. */
 const wideScreenQuery = "(min-width: 1024px)";
+const noticeDismissedKey = "anonymousChatNoticeDismissed";
 
 type StreamingReply = {
 	/** Id of the chat the prompt was sent from ("" for a new chat). */
@@ -50,6 +51,10 @@ const ChatPage = () => {
 	const [deletingChatIds, setDeletingChatIds] = useState<string[]>([]);
 	/** Set once the server says nobody is signed in, so these chats only last for this browser session. */
 	const [isAnonymous, setIsAnonymous] = useState(false);
+	/** The "chats aren't saved" notice, once closed, stays closed for this browser session. */
+	const [isNoticeDismissed, setIsNoticeDismissed] = useState(
+		() => window.sessionStorage.getItem(noticeDismissedKey) === "true",
+	);
 	/** The assistant reply being streamed, shown under the messages of the chat it belongs to. */
 	const [streamingReply, setStreamingReply] = useState<StreamingReply | null>(null);
 	const chatContainerRef = useRef<HTMLDivElement | null>(null);
@@ -69,7 +74,13 @@ const ChatPage = () => {
 
 	const closeSidebar = () => {
 		setIsSidebarOpen(false);
-		sidebarToggleRef.current?.focus();
+		// Once the chat is no longer inert behind the drawer, give focus back to the button that opened it.
+		window.setTimeout(() => sidebarToggleRef.current?.focus());
+	};
+
+	const dismissNotice = () => {
+		window.sessionStorage.setItem(noticeDismissedKey, "true");
+		setIsNoticeDismissed(true);
 	};
 
 	/** On a narrow screen the drawer covers the chat, so close it once a chat is picked. */
@@ -608,15 +619,23 @@ const ChatPage = () => {
 						)}
 
 						<div className="chatPanel__composer">
-							{isAnonymous && (
-								<p className="chatPanel__notice" role="note">
+							{isAnonymous && !isNoticeDismissed && (
+								<div className="chatPanel__notice" role="note">
 									<Icon name="info" size={1} />
-									<span>
-										Without an account, chats are only kept on this browser for a while.{" "}
+									<p>
+										Chats are only kept for a while without an account.{" "}
 										<Link to="/register">Sign up</Link> or <Link to="/login">log in</Link> to save
 										them.
-									</span>
-								</p>
+									</p>
+									<button
+										type="button"
+										className="chatPanel__noticeDismiss"
+										aria-label="Dismiss notice"
+										onClick={dismissNotice}
+									>
+										<Icon name="close" size={1} />
+									</button>
+								</div>
 							)}
 							<Composer
 								value={promptText}

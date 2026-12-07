@@ -51,9 +51,11 @@
 
 	&__model {
 		display: flex;
+		flex: 0 1 auto;
 		align-items: center;
 		gap: var(--space-1);
 		min-width: 0;
+		margin-right: auto;
 	}
 
 	&__select {
@@ -95,7 +97,7 @@
 	}
 
 	&__hint {
-		flex: 1 1 auto;
+		flex: 0 1 auto;
 		min-width: 0;
 		color: var(--color-text-subtle);
 		font-size: var(--text-xs);
@@ -104,13 +106,14 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 
-		// Keyboard hints are no use on a touch screen, and there's no room for them on a phone.
-		@include bp.down(sm) {
-			visibility: hidden;
+		// Keyboard hints are no use on a touch screen, and there's no room for them on a phone. Screen readers still
+		// get them through aria-describedby.
+		@include bp.down(md) {
+			display: none;
 		}
 
 		@media (pointer: coarse) {
-			visibility: hidden;
+			display: none;
 		}
 	}
 

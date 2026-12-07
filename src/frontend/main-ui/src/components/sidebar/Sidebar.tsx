@@ -22,9 +22,14 @@ const Sidebar = ({ id, title, isOpen, modal, onClose, children }: SidebarProps) 
 	const asideRef = useRef<HTMLElement>(null);
 
 	useEffect(() => {
-		if (modal && isOpen) {
-			asideRef.current?.querySelector<HTMLElement>("button, a[href], input, select, textarea")?.focus();
+		if (!modal || !isOpen) {
+			return;
 		}
+		// Wait a tick: until the browser has restyled the drawer as open (visible, not inert), it can't take focus.
+		const timer = window.setTimeout(() =>
+			asideRef.current?.querySelector<HTMLElement>("button, a[href], input, select, textarea")?.focus(),
+		);
+		return () => window.clearTimeout(timer);
 	}, [modal, isOpen]);
 
 	const classes = ["sidebar", isOpen ? "sidebar--open" : "sidebar--closed", modal && "sidebar--modal"]
