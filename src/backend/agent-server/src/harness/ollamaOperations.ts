@@ -1,6 +1,6 @@
 import { AgentModelDetails } from "../contracts";
 import { log, measure } from "../telemetry";
-import { OllamaClient } from "../ollama";
+import { OllamaClient, OllamaModelOptions } from "../ollama";
 import { AgentError } from "./AgentError";
 
 type OllamaOps = Pick<OllamaClient, "listModels" | "showModel" | "generate">;
@@ -47,8 +47,17 @@ const canReadImages = async (ollama: Pick<OllamaOps, "showModel">, model: string
 	return shown.info.capabilities.includes("vision");
 };
 
-const generateText = async (ollama: OllamaOps, model: string, prompt: string): Promise<string> => {
-	const result = await measure("Ollama generate", () => ollama.generate(prompt, model));
+/**
+ * `modelOptions` should match the ones chat requests use: a different `num_ctx` makes Ollama unload and reload the
+ * model, which for a large model can take minutes.
+ */
+const generateText = async (
+	ollama: OllamaOps,
+	model: string,
+	prompt: string,
+	modelOptions?: OllamaModelOptions,
+): Promise<string> => {
+	const result = await measure("Ollama generate", () => ollama.generate(prompt, model, modelOptions));
 	if (result.ok === false) {
 		throw new AgentError(result.status ?? 502, result.error, { body: result.body, cause: result.cause });
 	}
@@ -60,8 +69,16 @@ const buildTitlePrompt = (prompt: string) =>
 	"The title must be no longer than five words, only return those five words.\n\n" +
 	`"${prompt}"`;
 
-const generateTitle = async (ollama: OllamaOps, model: string, prompt: string): Promise<string> => {
-	const result = await measure("Ollama generate chat name", () => ollama.generate(buildTitlePrompt(prompt), model));
+/** Names a chat after its first prompt. `modelOptions` as for generateText. */
+const generateTitle = async (
+	ollama: OllamaOps,
+	model: string,
+	prompt: string,
+	modelOptions?: OllamaModelOptions,
+): Promise<string> => {
+	const result = await measure("Ollama generate chat name", () =>
+		ollama.generate(buildTitlePrompt(prompt), model, modelOptions),
+	);
 	if (result.ok === false) {
 		throw new AgentError(result.status ?? 502, result.error, { body: result.body, cause: result.cause });
 	}
