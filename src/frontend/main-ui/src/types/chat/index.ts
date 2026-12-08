@@ -1,4 +1,4 @@
 import { ChatHistory } from "./ChatHistory";
-import { Message, MessageImage } from "./Message";
+import { ChatMessage, CompressionMarker, Message, MessageImage } from "./Message";
 
-export { type ChatHistory, type Message, type MessageImage };
+export { type ChatHistory, type ChatMessage, type CompressionMarker, type Message, type MessageImage };

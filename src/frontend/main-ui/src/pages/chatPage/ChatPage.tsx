@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChatClient } from "../../fetch";
-import { ModelDetails } from "../../fetch/ChatClient";
+import { ChatCompression, ModelDetails, SavedChat, SavedMessage } from "../../fetch/ChatClient";
 import "./ChatPage.scss";
 import { useAuth, useNotifications } from "../../globalProvider";
 import LoadingText from "../../components/loadingText";
@@ -13,6 +13,7 @@ import { Guid } from "../../helpers/Guid";
 import { useDocumentTitle, useMediaQuery } from "../../hooks";
 import { maxImagesPerMessage, PreparedImage, prepareImage } from "../../helpers/prepareImage";
 import Composer, { Attachment } from "./composer";
+import CompressionMarker from "./compressionMarker";
 import MessageImages from "./messageImages";
 import MessageText from "./messageText";
 
@@ -29,6 +30,47 @@ type StreamingReply = {
 	text: string;
 	/** What the agent is doing (searching the web, using a tool) while it has not started writing its answer. */
 	activity?: string;
+};
+
+/**
+ * A saved chat's messages as shown. Text an assistant wrote alongside a tool call is not part of its answer (and is
+ * not shown while streaming either), so only assistant messages without tool calls are shown, with the user's.
+ */
+const toChatMessages = (messages: SavedMessage[]): Message[] =>
+	messages
+		.filter(
+			(message) =>
+				(message.role === "assistant" && message.content && !message.tool_calls?.length) ||
+				message.role === "user",
+		)
+		.map((message) => ({
+			host: message.role as "user" | "assistant",
+			text: message.content,
+			...(message.imageIds?.length
+				? { images: message.imageIds.map((imageId) => ({ kind: "saved" as const, imageId })) }
+				: {}),
+		}));
+
+/**
+ * A saved chat's whole conversation as shown: the messages archived each time it was compressed, each followed by a
+ * marker, then the messages since.
+ */
+const toDisplayedMessages = (chat: SavedChat): Message[] => [
+	...(chat.archived ?? []).flatMap((segment): Message[] => [
+		...toChatMessages(segment.messages),
+		{ host: "compression", summary: segment.summary, compressedAt: segment.compressedAt },
+	]),
+	...toChatMessages(chat.messages),
+];
+
+/** The index of the last message the user sent, or -1. */
+const lastUserMessageIndex = (messages: Message[]): number => {
+	for (let index = messages.length - 1; index >= 0; index--) {
+		if (messages[index].host === "user") {
+			return index;
+		}
+	}
+	return -1;
 };
 
 /** An image attached to the message being written, ready to send. */
@@ -176,26 +218,7 @@ const ChatPage = () => {
 					const histories = response.data.chatHistories.map((chatHistory) => ({
 						id: chatHistory.id,
 						name: chatHistory.name,
-						messages: chatHistory.messages
-							// Text an assistant wrote alongside a tool call is not part of its answer (and is not shown
-							// while streaming either), so only show assistant messages without tool calls.
-							.filter(
-								(message) =>
-									(message.role === "assistant" && message.content && !message.tool_calls?.length) ||
-									message.role === "user",
-							)
-							.map((message) => ({
-								host: message.role as "user" | "assistant",
-								text: message.content,
-								...(message.imageIds?.length
-									? {
-											images: message.imageIds.map((imageId) => ({
-												kind: "saved" as const,
-												imageId,
-											})),
-										}
-									: {}),
-							})),
+						messages: toDisplayedMessages(chatHistory),
 					}));
 					// The remembered chat may belong to someone else (after signing in or out) or be gone.
 					const rememberedChatId = window.localStorage.getItem("activeChatId");
@@ -243,17 +266,27 @@ const ChatPage = () => {
 		chatId: string;
 		name?: string;
 		newChatId?: string;
+		/** The chat was compressed before this message: mark where, before the message it answers. */
+		compression?: ChatCompression;
 	}): ChatHistory[] => {
 		return params.previousState.map((chatHistory) => {
 			if (chatHistory.id !== params.chatId) {
 				return chatHistory;
 			}
 
+			const messages = [...chatHistory.messages];
+			if (params.compression) {
+				const questionIndex = lastUserMessageIndex(messages);
+				messages.splice(questionIndex === -1 ? messages.length : questionIndex, 0, {
+					host: "compression",
+					...params.compression,
+				});
+			}
 			return {
 				...chatHistory,
 				id: params.newChatId ? params.newChatId : chatHistory.id,
 				name: params.name ?? chatHistory.name,
-				messages: [...chatHistory.messages, params.newMessage],
+				messages: [...messages, params.newMessage],
 			};
 		});
 	};
@@ -363,6 +396,36 @@ const ChatPage = () => {
 										: undefined,
 								},
 						),
+					onContextCompression: (phase) => {
+						if (abortController.signal.aborted) {
+							return;
+						}
+						setStreamingReply(
+							(prev) =>
+								prev && {
+									...prev,
+									activity:
+										phase === "started" ? "Context window full, summarising the chat" : undefined,
+								},
+						);
+						if (phase === "started") {
+							addNotification({
+								id: Guid.NewGuid(),
+								text:
+									"This chat has filled the model's context window, so its earlier messages are being " +
+									"summarised. The model will go on from the summary, and the messages stay in the chat.",
+								type: "Warning",
+							});
+						} else if (phase === "failed") {
+							addNotification({
+								id: Guid.NewGuid(),
+								text:
+									"This chat has filled the model's context window, but it couldn't be summarised. The " +
+									"model may not see the start of the chat.",
+								type: "Warning",
+							});
+						}
+					},
 					// Show a new chat's name while its answer is still being written.
 					onName: (name) => {
 						if (abortController.signal.aborted) {
@@ -400,6 +463,7 @@ const ChatPage = () => {
 						newMessage: { host: "assistant", text: result.data.response },
 						newChatId: result.data.chatId,
 						name: result.data.name,
+						compression: result.data.compression,
 					}),
 				);
 				// Follow the chat to its saved id, unless the user has moved on to another chat meanwhile.
@@ -673,25 +737,34 @@ const ChatPage = () => {
 								}}
 							>
 								<div className="chatMessages__inner">
-									{activeChat?.messages.map((message, n) => (
-										// Messages are only ever appended, so the index is a stable key.
-										<div
-											key={`${activeChat.id}-${n}`}
-											className={`message message--${message.host}`}
-										>
-											<span className="visually-hidden">
-												{message.host === "user" ? "You said: " : "Assistant said: "}
-											</span>
-											{message.images && message.images.length > 0 && (
-												<MessageImages chatId={activeChat.id} images={message.images} />
-											)}
-											{message.host === "assistant" ? (
-												<MessageText text={message.text} />
-											) : (
-												message.text
-											)}
-										</div>
-									))}
+									{activeChat?.messages.map((message, n) =>
+										message.host === "compression" ? (
+											<CompressionMarker
+												key={`${activeChat.id}-compressed-${message.compressedAt}`}
+												summary={message.summary}
+												compressedAt={message.compressedAt}
+											/>
+										) : (
+											// Messages are only appended (a marker goes in before the last one, which then
+											// re-renders), so the index is a stable key.
+											<div
+												key={`${activeChat.id}-${n}`}
+												className={`message message--${message.host}`}
+											>
+												<span className="visually-hidden">
+													{message.host === "user" ? "You said: " : "Assistant said: "}
+												</span>
+												{message.images && message.images.length > 0 && (
+													<MessageImages chatId={activeChat.id} images={message.images} />
+												)}
+												{message.host === "assistant" ? (
+													<MessageText text={message.text} />
+												) : (
+													message.text
+												)}
+											</div>
+										),
+									)}
 									{activeStreamingReply &&
 										(activeStreamingReply.text ? (
 											<div className="message message--assistant message--streaming">
