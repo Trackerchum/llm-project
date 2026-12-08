@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ModelDetails } from "../../../fetch/ChatClient";
 import ModelInfo from "./ModelInfo";
 
-const qwen = {
+const qwen: ModelDetails = {
 	name: "qwen3.8:27b",
 	parameterCount: 27_300_000_000,
 	contextLength: 262_144,
@@ -11,7 +12,21 @@ const qwen = {
 	family: "qwen35",
 };
 
-const renderModelInfo = () => render(<ModelInfo models={[qwen.name]} details={[qwen]} selectedModel={qwen.name} />);
+const lfm: ModelDetails = {
+	name: "lfm3:1.7b",
+	parameterCount: 1_700_000_000,
+	capabilities: ["completion", "tools"],
+};
+
+const renderModelInfo = (onModelChange: (model: string) => void = () => {}, details: ModelDetails[] = [qwen]) =>
+	render(
+		<ModelInfo
+			models={details.map((model) => model.name)}
+			details={details}
+			selectedModel={qwen.name}
+			onModelChange={onModelChange}
+		/>,
+	);
 
 describe("ModelInfo", () => {
 	it("shows the key facts on each card", () => {
@@ -35,5 +50,21 @@ describe("ModelInfo", () => {
 		renderModelInfo();
 
 		expect(screen.queryByText(/Keep in mind/)).not.toBeInTheDocument();
+	});
+
+	it("lets users pick another model from its card", () => {
+		const onModelChange = jest.fn();
+		renderModelInfo(onModelChange, [qwen, lfm]);
+
+		fireEvent.click(screen.getByRole("button", { name: /Use this model.*lfm3:1\.7b/, hidden: true }));
+
+		expect(onModelChange).toHaveBeenCalledWith("lfm3:1.7b");
+	});
+
+	it("marks the selected model instead of offering to pick it", () => {
+		renderModelInfo(undefined, [qwen, lfm]);
+
+		expect(screen.getByText("Selected")).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: /qwen3\.8:27b/, hidden: true })).not.toBeInTheDocument();
 	});
 });
