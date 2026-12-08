@@ -624,4 +624,42 @@ describe("runAgent", () => {
 			expect(result.messages[1]).toEqual(earlier);
 		});
 	});
+	describe("when the conversation fills the context window", () => {
+		// About 1,700 tokens with the system prompt: summarised in one request at a 4,096 token window.
+		const longHistory: Message[] = Array.from({ length: 6 }, (_, turn): Message[] => [
+			{ role: "user", content: `Question ${turn} `.padEnd(400, "q") },
+			{ role: "assistant", content: `Answer ${turn} `.padEnd(400, "a") },
+		]).flat();
+
+		it("summarises the earlier messages before answering, and reports the compression", async () => {
+			const ollama = makeOllama(assistant({ content: "A summary." }), assistant({ content: "Hello!" }));
+			const onEvent = jest.fn();
+
+			const result = await runAgent(
+				{ model: "m", messages: [...longHistory, userMessage] },
+				{ ollama, contextWindow: async () => 4096, compressContextAt: 0.3 },
+				{ onEvent },
+			);
+
+			expect(result.compression).toEqual({ summary: "A summary.", compressedMessages: longHistory.length });
+			expect(result.messages).toEqual([
+				{ role: "system", content: SYSTEM_PROMPT },
+				{ role: "system", content: expect.stringContaining("A summary.") },
+				userMessage,
+				{ role: "assistant", content: "Hello!" },
+			]);
+			// The model answers from the summary, not the whole conversation.
+			expect(ollama.chat.mock.calls[1][0].messages).not.toContainEqual(longHistory[0]);
+			expect(onEvent).toHaveBeenCalledWith({ type: "context_compression", phase: "started" });
+		});
+
+		it("leaves the conversation alone without a context window to measure it against", async () => {
+			const ollama = makeOllama(assistant({ content: "Hello!" }));
+
+			const result = await runAgent({ model: "m", messages: [...longHistory, userMessage] }, { ollama });
+
+			expect(result).not.toHaveProperty("compression");
+			expect(result.messages).toHaveLength(longHistory.length + 3);
+		});
+	});
 });

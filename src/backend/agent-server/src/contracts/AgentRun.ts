@@ -37,8 +37,28 @@ type AgentRunSuccess = {
 	 * model for this run, and the sources used are listed at the end of the answer.
 	 */
 	messages: Message[];
+	/**
+	 * Set when the conversation was about to fill the model's context window, so the agent summarised it before
+	 * answering. `messages` then holds only the system prompt, a system message with the summary, the message answered
+	 * and what the run added: the caller should keep the messages it sent, as the earlier part of the conversation.
+	 */
+	compression?: ContextCompression;
+};
+
+/** How the conversation was compressed to fit the context window. */
+type ContextCompression = {
+	/** The summary that replaced the earlier messages. */
+	summary: string;
+	/** How many messages it replaced: those between the system prompt and the message answered. */
+	compressedMessages: number;
 };
 
 type AgentRunResponse = AgentRunSuccess | AgentErrorResponse;
 
-export { type AgentRunRequest, type AgentRunSuccess, type AgentRunResponse, type WebSearchMode };
+export {
+	type AgentRunRequest,
+	type AgentRunSuccess,
+	type AgentRunResponse,
+	type ContextCompression,
+	type WebSearchMode,
+};

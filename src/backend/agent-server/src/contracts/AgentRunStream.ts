@@ -1,3 +1,4 @@
+import { ContextCompression } from "./AgentRun";
 import { Message } from "./Message";
 
 /**
@@ -26,8 +27,14 @@ type AgentRunStreamEvent =
 	 * failed or found nothing useful (the run goes on without results).
 	 */
 	| { type: "web_search_result"; ok: boolean; sources: { title: string; url: string }[] }
+	/**
+	 * The conversation is too long for the model's context window: the agent is summarising the earlier messages
+	 * ("started"), has done so ("finished", the `done` event then carries `compression`), or could not, and goes on
+	 * with the whole conversation ("failed").
+	 */
+	| { type: "context_compression"; phase: "started" | "finished" | "failed" }
 	/** The run finished. `response` is the final answer and is authoritative over the deltas. */
-	| { type: "done"; response: string; messages: Message[] }
+	| { type: "done"; response: string; messages: Message[]; compression?: ContextCompression }
 	/** The run failed after streaming had started. `statusCode` is what /agent/run would have answered with. */
 	| { type: "error"; statusCode: number; error: string; details?: unknown };
 

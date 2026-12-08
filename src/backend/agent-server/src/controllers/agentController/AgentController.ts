@@ -71,11 +71,11 @@ export class AgentController extends Controller {
 		};
 
 		try {
-			const { response, messages } = await runAgent(request, this.deps, {
+			const { response, messages, compression } = await runAgent(request, this.deps, {
 				onEvent: send,
 				signal: abortController.signal,
 			});
-			send({ type: "done", response, messages });
+			send({ type: "done", response, messages, ...(compression ? { compression } : {}) });
 			res.end();
 		} catch (error) {
 			if (abortController.signal.aborted) {
@@ -99,8 +99,8 @@ export class AgentController extends Controller {
 			}
 
 			return this.respond(res, async () => {
-				const { response, messages } = await runAgent(validationResult.value, this.deps);
-				return { response, messages };
+				const { response, messages, compression } = await runAgent(validationResult.value, this.deps);
+				return { response, messages, ...(compression ? { compression } : {}) };
 			});
 		});
 

@@ -2,6 +2,7 @@ import { AgentRunProgressEvent, AgentRunRequest, AgentRunSuccess, McpServerConfi
 import { mcpToOllamaTools, OllamaClient, OllamaModelOptions } from "../ollama";
 import { WebRetriever } from "../rag";
 import { AgentError } from "./AgentError";
+import { compressContext } from "./compressContext";
 import { TurnStream } from "./deltaGate";
 import { createMcpToolbox, emptyToolbox, McpToolbox } from "./mcpToolbox";
 import { requestAssistantTurn } from "./requestAssistantTurn";
@@ -28,6 +29,13 @@ type RunAgentDeps = {
 	 * assumed to, and Ollama reports any that cannot.
 	 */
 	canReadImages?: (model: string) => Promise<boolean>;
+	/**
+	 * The model's context window, in tokens. With it, a conversation that would fill too much of it is summarised
+	 * before the model answers (see compressContext). Without it, conversations are never compressed.
+	 */
+	contextWindow?: (model: string) => Promise<number>;
+	/** The share of the context window a conversation may fill before it is compressed. Defaults to 0.6. */
+	compressContextAt?: number;
 };
 
 type RunAgentOptions = {
@@ -97,7 +105,20 @@ const runAgent = async (
 		discard: () => onEvent({ type: "discard" }),
 	};
 
-	const messages = ensureSystemPrompt(request.messages);
+	// A conversation too long for the model's context window is summarised first, keeping the system prompt and the
+	// question as they are.
+	const { messages, compression } = deps.contextWindow
+		? await compressContext({
+				ollama,
+				model: request.model,
+				messages: ensureSystemPrompt(request.messages),
+				contextWindow: await deps.contextWindow(request.model),
+				compressAt: deps.compressContextAt,
+				modelOptions,
+				onEvent,
+				signal,
+			})
+		: { messages: ensureSystemPrompt(request.messages), compression: undefined };
 	const mcpServers = request.mcpServers ?? [];
 	const toolbox = mcpServers.length ? await openToolbox(mcpServers) : emptyToolbox;
 
@@ -151,7 +172,7 @@ const runAgent = async (
 				};
 			}
 			messages.push({ role: "assistant", content: response });
-			return { ok: true, response, messages };
+			return { ok: true, response, messages, ...(compression ? { compression } : {}) };
 		};
 
 		let toolsWithdrawn = false;

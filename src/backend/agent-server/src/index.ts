@@ -2,7 +2,7 @@
 import "./instrumentation";
 import express from "express";
 import { AgentController, HealthController } from "./controllers";
-import { canReadImages } from "./harness";
+import { canReadImages, contextWindow } from "./harness";
 import { getConfig } from "./config";
 import { requireAgentToken } from "./middleware/requireAgentToken";
 import { OllamaClient } from "./ollama";
@@ -29,6 +29,7 @@ app.use("/agent", requireAgentToken(config.authToken));
 		webRetriever,
 		modelOptions: config.ollamaNumCtx ? { num_ctx: config.ollamaNumCtx } : undefined,
 		canReadImages: (model) => canReadImages(ollama, model),
+		contextWindow: (model) => contextWindow(ollama, model, config.ollamaNumCtx),
 	}),
 ].forEach((controller) => controller.setupRoutes(app));
 
