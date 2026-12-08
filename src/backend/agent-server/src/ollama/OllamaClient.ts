@@ -144,7 +144,11 @@ export class OllamaClient {
 		this.stream = false;
 	}
 
-	generate = async (prompt: string, model: string): Promise<OllamaGenerateResult> => {
+	/**
+	 * A single completion with no history. `options` are model parameters such as `num_ctx`: send the same ones as
+	 * with chat requests, or Ollama reloads the model to change them.
+	 */
+	generate = async (prompt: string, model: string, options?: OllamaModelOptions): Promise<OllamaGenerateResult> => {
 		try {
 			const response = await fetch(new URL("/api/generate", this.endpoint).toString(), {
 				method: "POST",
@@ -153,6 +157,7 @@ export class OllamaClient {
 					model,
 					prompt,
 					stream: this.stream,
+					...(options ? { options } : {}),
 				}),
 			});
 

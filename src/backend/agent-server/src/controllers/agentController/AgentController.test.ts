@@ -15,13 +15,14 @@ describe("AgentController (over HTTP)", () => {
 		listModels: jest.fn(),
 		showModel: jest.fn(),
 	};
+	const modelOptions = { num_ctx: 8192 };
 	let server: Server;
 	let baseUrl: string;
 
 	beforeAll(async () => {
 		const app = express();
 		app.use(express.json());
-		new AgentController("/agent", { ollama }).setupRoutes(app);
+		new AgentController("/agent", { ollama, modelOptions }).setupRoutes(app);
 		await new Promise<void>((resolve) => {
 			server = app.listen(0, "127.0.0.1", () => resolve());
 		});
@@ -217,6 +218,21 @@ describe("AgentController (over HTTP)", () => {
 		const { body } = await post("/agent/generate", { model: "m", prompt: "say hi" });
 
 		expect(body).toEqual({ ok: true, response: "hi" });
+	});
+
+	it("sends the same model options for titles and completions as for chat, so Ollama keeps the model loaded", async () => {
+		ollama.chat.mockResolvedValue(chatResponse("Hello!"));
+		ollama.generate.mockResolvedValue({ ok: true, response: "Cat Facts" });
+
+		await post("/agent/run", { model: "m", messages: [{ role: "user", content: "hi" }] });
+		await post("/agent/title", { model: "m", prompt: "Tell me about cats" });
+		await post("/agent/generate", { model: "m", prompt: "say hi" });
+
+		expect(ollama.chat.mock.calls[0][0].options).toEqual(modelOptions);
+		expect(ollama.generate).toHaveBeenCalledTimes(2);
+		for (const call of ollama.generate.mock.calls) {
+			expect(call[2]).toEqual(modelOptions);
+		}
 	});
 
 	it("POST /agent/title and /generate validate the body", async () => {

@@ -79,7 +79,10 @@ describe("ollamaOperations", () => {
 			generate: jest.fn(async () => ({ ok: true as const, response: "hi" })),
 		};
 		await expect(generateText(ollama, "m", "say hi")).resolves.toBe("hi");
-		expect(ollama.generate).toHaveBeenCalledWith("say hi", "m");
+		expect(ollama.generate).toHaveBeenCalledWith("say hi", "m", undefined);
+
+		await generateText(ollama, "m", "say hi", { num_ctx: 8192 });
+		expect(ollama.generate).toHaveBeenLastCalledWith("say hi", "m", { num_ctx: 8192 });
 	});
 
 	it("wraps the prompt for titles and trims the result", async () => {
@@ -90,7 +93,19 @@ describe("ollamaOperations", () => {
 		};
 
 		await expect(generateTitle(ollama, "m", "Tell me about cats")).resolves.toBe("Cat Facts");
-		expect(ollama.generate).toHaveBeenCalledWith(buildTitlePrompt("Tell me about cats"), "m");
+		expect(ollama.generate).toHaveBeenCalledWith(buildTitlePrompt("Tell me about cats"), "m", undefined);
 		expect(buildTitlePrompt("Tell me about cats")).toContain('"Tell me about cats"');
+	});
+
+	it("sends the chat model options with title requests, so Ollama does not reload the model", async () => {
+		const ollama = {
+			listModels: jest.fn(),
+			showModel: jest.fn(),
+			generate: jest.fn(async () => ({ ok: true as const, response: "Cat Facts" })),
+		};
+
+		await generateTitle(ollama, "m", "Tell me about cats", { num_ctx: 8192 });
+
+		expect(ollama.generate).toHaveBeenCalledWith(buildTitlePrompt("Tell me about cats"), "m", { num_ctx: 8192 });
 	});
 });
