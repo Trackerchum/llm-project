@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { ModelDetails } from "../../../fetch/ChatClient";
 import {
 	formatBytes,
@@ -9,6 +9,7 @@ import {
 	modelPageLink,
 } from "./formatModelDetails";
 import { findModelDescription } from "./modelDescriptions";
+import Button from "../../../components/button";
 import Icon from "../../../components/icon";
 import "./ModelInfo.scss";
 
@@ -17,6 +18,7 @@ interface Props {
 	/** What Ollama reports about each model; may be missing some or all of them. */
 	readonly details: ModelDetails[];
 	readonly selectedModel: string;
+	readonly onModelChange: (model: string) => void;
 }
 
 type Fact = [string, string];
@@ -59,7 +61,13 @@ const FactList = ({ facts }: { facts: Fact[] }) =>
 		</dl>
 	) : null;
 
-const ModelCard = ({ details, selected }: { details: ModelDetails; selected: boolean }) => {
+interface ModelCardProps {
+	readonly details: ModelDetails;
+	readonly selected: boolean;
+	readonly onSelect: () => void;
+}
+
+const ModelCard = ({ details, selected, onSelect }: ModelCardProps) => {
 	const description = findModelDescription(details.name);
 	const pageLink = modelPageLink(details.name);
 	const keyFacts = listKeyFacts(details);
@@ -69,10 +77,17 @@ const ModelCard = ({ details, selected }: { details: ModelDetails; selected: boo
 
 	return (
 		<li className={selected ? "modelInfoCard selected" : "modelInfoCard"}>
-			<h3>
-				{details.name}
-				{selected && <span className="modelInfoBadge">Selected</span>}
-			</h3>
+			<div className="modelInfoCardHeader">
+				<h3>
+					{details.name}
+					{selected && <span className="modelInfoBadge">Selected</span>}
+				</h3>
+				{!selected && (
+					<Button variant="secondary" size="sm" icon="check" onClick={onSelect}>
+						Use this model<span className="visually-hidden">: {details.name}</span>
+					</Button>
+				)}
+			</div>
 			{cannotChat && (
 				<p className="modelInfoWarning">
 					{capabilities.includes("embedding")
@@ -112,10 +127,18 @@ const ModelCard = ({ details, selected }: { details: ModelDetails; selected: boo
 	);
 };
 
-/** An info button that opens a panel describing each available model. */
-const ModelInfo = ({ models, details, selectedModel }: Props) => {
+/** An info button that opens a panel describing each available model, where one can also be picked. */
+const ModelInfo = ({ models, details, selectedModel, onModelChange }: Props) => {
 	const popoverId = useId();
 	const headingId = useId();
+	const popoverRef = useRef<HTMLDivElement>(null);
+
+	// Closing the popover hands focus back to the info button, next to the model list showing the new choice.
+	const selectModel = (name: string) => {
+		onModelChange(name);
+		// TypeScript's DOM types here predate the Popover API.
+		(popoverRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
+	};
 
 	if (models.length === 0) {
 		return null;
@@ -133,7 +156,14 @@ const ModelInfo = ({ models, details, selectedModel }: Props) => {
 			>
 				<Icon name="info" size={1.1} />
 			</button>
-			<div id={popoverId} popover="auto" className="modelInfoPopover" role="dialog" aria-labelledby={headingId}>
+			<div
+				ref={popoverRef}
+				id={popoverId}
+				popover="auto"
+				className="modelInfoPopover"
+				role="dialog"
+				aria-labelledby={headingId}
+			>
 				<div className="modelInfoHeader">
 					<h2 id={headingId}>Available models</h2>
 					<button
@@ -147,8 +177,8 @@ const ModelInfo = ({ models, details, selectedModel }: Props) => {
 					</button>
 				</div>
 				<p className="modelInfoIntro">
-					Models with more parameters usually give better answers, but reply more slowly. Switch model with
-					the list next to the prompt box.
+					Models with more parameters usually give better answers, but reply more slowly. Pick one here, or
+					with the list next to the prompt box.
 				</p>
 				<ul>
 					{models.map((name) => (
@@ -156,6 +186,7 @@ const ModelInfo = ({ models, details, selectedModel }: Props) => {
 							key={name}
 							details={details.find((model) => model.name === name) ?? { name }}
 							selected={name === selectedModel}
+							onSelect={() => selectModel(name)}
 						/>
 					))}
 				</ul>

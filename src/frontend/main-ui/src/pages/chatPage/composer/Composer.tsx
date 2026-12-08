@@ -256,7 +256,12 @@ const Composer = ({
 							<option value="">No models found</option>
 						)}
 					</select>
-					<ModelInfo models={models} details={modelDetails} selectedModel={selectedModel} />
+					<ModelInfo
+						models={models}
+						details={modelDetails}
+						selectedModel={selectedModel}
+						onModelChange={onModelChange}
+					/>
 				</div>
 				<p id={hintId} className="composer__hint">
 					{isBusy ? "Esc to stop" : "Enter to send, Shift + Enter for a new line"}
