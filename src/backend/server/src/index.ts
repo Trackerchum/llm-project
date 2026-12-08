@@ -5,13 +5,14 @@ import { getDIClasses, setupControllers, setupGracefulShutdown } from "@Shared/c
 import { log } from "@Shared/logging";
 import { AgentClient } from "./clients/agentClient";
 import { ChatController, ChatHistoryController, GenerateController, HomeController } from "./controllers";
+import { parseJsonBody } from "./requestBody";
 
 const app = express();
 // Requests arrive through the NGINX proxy on a private Docker network. Trust its X-Forwarded-* headers so req.ip and
 // req.secure describe the client, not the proxy.
 app.set("trust proxy", "loopback, linklocal, uniquelocal");
-// Chat messages can carry images (see MAX_IMAGES_PER_MESSAGE and MAX_IMAGE_BYTES), base64-encoded.
-app.use(express.json({ limit: "25mb" }));
+// Chat messages can carry images, so bodies may be large. One too large, or not JSON, gets a readable JSON error.
+app.use(parseJsonBody());
 
 const port = parseInt(process.env.API_PORT, 10);
 
