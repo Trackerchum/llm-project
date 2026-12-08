@@ -51,6 +51,22 @@
 		object-fit: cover;
 	}
 
+	// Marks a PDF's page, which otherwise looks like any other image.
+	&__attachmentBadge {
+		position: absolute;
+		bottom: var(--space-1);
+		left: var(--space-1);
+		padding: 0 var(--space-1);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-surface-raised);
+		color: var(--color-text);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		line-height: 1.4;
+		pointer-events: none;
+	}
+
 	&__removeAttachment {
 		position: absolute;
 		top: calc(-1 * var(--space-2));

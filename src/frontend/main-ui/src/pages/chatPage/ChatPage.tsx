@@ -12,6 +12,7 @@ import Icon from "../../components/icon";
 import { Guid } from "../../helpers/Guid";
 import { useDocumentTitle, useMediaQuery } from "../../hooks";
 import { maxImagesPerMessage, PreparedImage, prepareImage } from "../../helpers/prepareImage";
+import { isPdf, preparePdf } from "../../helpers/preparePdf";
 import Composer, { Attachment } from "./composer";
 import CompressionMarker from "./compressionMarker";
 import MessageImages from "./messageImages";
@@ -73,7 +74,7 @@ const lastUserMessageIndex = (messages: Message[]): number => {
 	return -1;
 };
 
-/** An image attached to the message being written, ready to send. */
+/** An image (or a PDF's page) attached to the message being written, ready to send. */
 type PendingImage = Attachment & PreparedImage;
 
 /** The prompt currently being answered. */
@@ -92,8 +93,8 @@ const ChatPage = () => {
 	const [isSubmittingPrompt, setIsSubmittingPrompt] = useState(false);
 	const [promptText, setPromptText] = useState("");
 	const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
-	/** How many batches of images are still being prepared. */
-	const [imagesBeingAdded, setImagesBeingAdded] = useState(0);
+	/** How many batches of images and PDFs are still being prepared. */
+	const [filesBeingAdded, setFilesBeingAdded] = useState(0);
 	const [availableModels, setAvailableModels] = useState<string[]>([]);
 	const [modelDetails, setModelDetails] = useState<ModelDetails[]>([]);
 	const [selectedModel, setSelectedModel] = useState("");
@@ -291,47 +292,78 @@ const ChatPage = () => {
 		});
 	};
 
-	/** Prepares picked, pasted or dropped images and attaches them to the message being written. */
-	const addImages = async (files: File[]) => {
-		const room = maxImagesPerMessage - pendingImages.length;
-		if (files.length > room) {
-			addNotification({
-				id: Guid.NewGuid(),
-				text: `A message can have up to ${maxImagesPerMessage} images.`,
-				type: "Warning",
-			});
-		}
-		const accepted = files.slice(0, Math.max(room, 0));
-		if (accepted.length === 0) {
-			return;
-		}
-
-		setImagesBeingAdded((count) => count + 1);
+	/**
+	 * Prepares picked, pasted or dropped images and PDFs and attaches them to the message being written. Each page of a
+	 * PDF becomes an image, and counts towards the images a message may have. Anything that doesn't fit, or can't be
+	 * attached, is reported.
+	 */
+	const addFiles = async (files: File[]) => {
+		setFilesBeingAdded((count) => count + 1);
 		try {
-			const results = await Promise.allSettled(accepted.map((file) => prepareImage(file)));
+			let room = maxImagesPerMessage - pendingImages.length;
 			const added: PendingImage[] = [];
-			results.forEach((result, n) => {
-				if (result.status === "fulfilled") {
-					added.push({ id: Guid.NewGuid(), ...result.value });
-				} else {
+			const leftOut: string[] = [];
+			for (const file of files) {
+				const pdf = isPdf(file);
+				const name = file.name || (pdf ? "the PDF" : "the image");
+				if (room <= 0) {
+					leftOut.push(name);
+					continue;
+				}
+				try {
+					if (pdf) {
+						const { pages, pageCount } = await preparePdf(file, room);
+						pages.forEach((page, n) =>
+							added.push({
+								id: Guid.NewGuid(),
+								...page,
+								label: `${name}, page ${n + 1}`,
+								badge: `PDF p.${n + 1}`,
+							}),
+						);
+						room -= pages.length;
+						if (pageCount > pages.length) {
+							addNotification({
+								id: Guid.NewGuid(),
+								text:
+									`${name} has ${pageCount} pages, so only the first ${pages.length} ` +
+									`${pages.length === 1 ? "was" : "were"} attached. ` +
+									`A message can have up to ${maxImagesPerMessage} images or PDF pages.`,
+								type: "Warning",
+							});
+						}
+					} else {
+						added.push({ id: Guid.NewGuid(), ...(await prepareImage(file)) });
+						room -= 1;
+					}
+				} catch (error) {
 					addNotification({
 						id: Guid.NewGuid(),
-						text: `Couldn't attach ${accepted[n].name || "the image"}: ${result.reason?.message ?? result.reason}`,
+						text: `Couldn't attach ${name}: ${(error as Error)?.message ?? error}`,
 						type: "Error",
 					});
 				}
-			});
-			// Images added meanwhile count towards the limit too.
+			}
+			if (leftOut.length > 0) {
+				addNotification({
+					id: Guid.NewGuid(),
+					text:
+						`A message can have up to ${maxImagesPerMessage} images or PDF pages, so ` +
+						`${leftOut.join(", ")} ${leftOut.length === 1 ? "wasn't" : "weren't"} attached.`,
+					type: "Warning",
+				});
+			}
+			// Files added meanwhile count towards the limit too.
 			setPendingImages((current) => [...current, ...added].slice(0, maxImagesPerMessage));
 		} finally {
-			setImagesBeingAdded((count) => count - 1);
+			setFilesBeingAdded((count) => count - 1);
 		}
 	};
 
 	const removeImage = (id: string) => setPendingImages((current) => current.filter((image) => image.id !== id));
 
 	const submitPrompt = () => {
-		if (isSubmittingPrompt || imagesBeingAdded > 0) {
+		if (isSubmittingPrompt || filesBeingAdded > 0) {
 			return;
 		}
 		if (!promptText.trim() && pendingImages.length === 0) {
@@ -817,9 +849,9 @@ const ChatPage = () => {
 								selectedModel={selectedModel}
 								onModelChange={setSelectedModel}
 								attachments={pendingImages}
-								onAddImages={(files) => void addImages(files)}
-								onRemoveImage={removeImage}
-								isAddingImages={imagesBeingAdded > 0}
+								onAddFiles={(files) => void addFiles(files)}
+								onRemoveAttachment={removeImage}
+								isAddingFiles={filesBeingAdded > 0}
 							/>
 							<p className="chatPanel__disclaimer">AI can make mistakes. Check anything important.</p>
 						</div>
