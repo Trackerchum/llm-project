@@ -183,6 +183,18 @@ export class ChatController extends BaseController {
 			await measure("Save chat images", () => chatHistoryStore.saveImages(savedChatId, newImages));
 		}
 
+		// The chat filled the model's context window, so the agent answered from a summary of its earlier messages. The
+		// chat goes on from the summary; the messages it replaced are archived first, so none is ever lost.
+		const compression =
+			run.data.compression && activeChatHistory
+				? { compressedAt: new Date().toISOString(), summary: run.data.compression.summary }
+				: undefined;
+		if (compression && activeChatHistory) {
+			await measure("Archive compressed chat messages", () =>
+				chatHistoryStore.archive(savedChatId, { ...compression, messages: activeChatHistory.messages }),
+			);
+		}
+
 		const chatHistory = {
 			id: savedChatId,
 			name: chatName,
@@ -196,6 +208,8 @@ export class ChatController extends BaseController {
 			response: run.data.response,
 			chatId: chatHistory.id,
 			name: chatName,
+			// The UI marks where the chat was compressed.
+			...(compression ? { compression } : {}),
 			// For debugging only. Allowlist dev so any other/unset NODE_ENV (prod, staging) never exposes it.
 			...(IS_DEV ? { chatHistory } : {}),
 		};

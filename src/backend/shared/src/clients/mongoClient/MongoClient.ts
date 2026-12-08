@@ -16,6 +16,7 @@ export class MongoClient {
 	private defaultDbName?: string;
 	private chatHistoryCollectionName = "chatHistories";
 	private chatImageCollectionName = "chatImages";
+	private chatArchiveCollectionName = "chatArchives";
 	#isConnected: boolean;
 
 	constructor(url: string, defaultDbName?: string) {
@@ -29,6 +30,8 @@ export class MongoClient {
 	getChatHistoryCollectionName = () => this.chatHistoryCollectionName;
 
 	getChatImageCollectionName = () => this.chatImageCollectionName;
+
+	getChatArchiveCollectionName = () => this.chatArchiveCollectionName;
 
 	isConnected = (): boolean => this.#isConnected;
 

@@ -122,7 +122,11 @@ export class AgentClient {
 			await readNdjson(response.body, (value) => {
 				const event = value as AgentRunStreamEvent;
 				if (event.type === "done") {
-					result = { ok: true, data: { ok: true, response: event.response, messages: event.messages } };
+					const { response, messages, compression } = event;
+					result = {
+						ok: true,
+						data: { ok: true, response, messages, ...(compression ? { compression } : {}) },
+					};
 				} else if (event.type === "error") {
 					result = { ok: false, status: event.statusCode, error: event.error, details: event.details };
 				} else if (result === undefined) {
