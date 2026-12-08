@@ -13,6 +13,7 @@
 		"@types/react": "^19.2.10",
 		"@types/react-dom": "^19.2.3",
 		"cookie": "^0.7.2",
+		"pdfjs-dist": "^6.5.438",
 		"react": "^19.2.4",
 		"react-dom": "^19.2.4",
 		"react-router-dom": "^7.13.0",

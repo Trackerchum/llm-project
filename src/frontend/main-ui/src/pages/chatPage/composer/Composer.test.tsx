@@ -15,8 +15,8 @@ const renderComposer = ({
 } = {}) => {
 	const onSubmit = jest.fn();
 	const onCancel = jest.fn();
-	const onAddImages = jest.fn();
-	const onRemoveImage = jest.fn();
+	const onAddFiles = jest.fn();
+	const onRemoveAttachment = jest.fn();
 
 	const Harness = () => {
 		const [value, setValue] = useState(initialValue);
@@ -32,8 +32,8 @@ const renderComposer = ({
 				selectedModel="llama3.1:8b"
 				onModelChange={() => {}}
 				attachments={attachments}
-				onAddImages={onAddImages}
-				onRemoveImage={onRemoveImage}
+				onAddFiles={onAddFiles}
+				onRemoveAttachment={onRemoveAttachment}
 			/>
 		);
 	};
@@ -42,8 +42,8 @@ const renderComposer = ({
 	return {
 		onSubmit,
 		onCancel,
-		onAddImages,
-		onRemoveImage,
+		onAddFiles,
+		onRemoveAttachment,
 		input: screen.getByRole("textbox", { name: "Message" }),
 	};
 };
@@ -52,35 +52,70 @@ const image = (name: string, type = "image/png") => new File(["image"], name, { 
 
 test("offers to attach images to a model that can read them", () => {
 	renderComposer({ modelDetails: [visionModel] });
-	expect(screen.getByRole("button", { name: "Attach images" })).toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Attach images or PDFs" })).toBeInTheDocument();
 });
 
 test("doesn't offer to attach images to a model that can't read them", () => {
 	renderComposer({ modelDetails: [textModel] });
-	expect(screen.queryByRole("button", { name: "Attach images" })).not.toBeInTheDocument();
+	expect(screen.queryByRole("button", { name: "Attach images or PDFs" })).not.toBeInTheDocument();
 });
 
-test("attaches picked images, leaving out other files", () => {
-	const { onAddImages } = renderComposer({ modelDetails: [visionModel] });
-	const fileInput = screen.getByLabelText("Images to attach");
+test("attaches picked images and PDFs, leaving out other files", () => {
+	const { onAddFiles } = renderComposer({ modelDetails: [visionModel] });
+	const fileInput = screen.getByLabelText("Files to attach");
 
-	userEvent.upload(fileInput, [image("a.png"), new File(["text"], "notes.txt", { type: "text/plain" })], undefined, {
-		applyAccept: false,
+	userEvent.upload(
+		fileInput,
+		[
+			image("a.png"),
+			new File(["%PDF-1.7"], "report.pdf", { type: "application/pdf" }),
+			new File(["text"], "notes.txt", { type: "text/plain" }),
+		],
+		undefined,
+		{ applyAccept: false },
+	);
+
+	expect(onAddFiles).toHaveBeenCalledWith([
+		expect.objectContaining({ name: "a.png" }),
+		expect.objectContaining({ name: "report.pdf" }),
+	]);
+});
+
+test("attaches dropped PDFs", () => {
+	const { onAddFiles } = renderComposer({ modelDetails: [visionModel] });
+	const pdf = new File(["%PDF-1.7"], "dropped.pdf", { type: "application/pdf" });
+
+	fireEvent.drop(screen.getByRole("textbox", { name: "Message" }), {
+		dataTransfer: { files: [pdf], types: ["Files"] },
 	});
 
-	expect(onAddImages).toHaveBeenCalledWith([expect.objectContaining({ name: "a.png" })]);
+	expect(onAddFiles).toHaveBeenCalledWith([expect.objectContaining({ name: "dropped.pdf" })]);
+});
+
+test("names a PDF's pages by file and page number", () => {
+	const { onRemoveAttachment } = renderComposer({
+		modelDetails: [visionModel],
+		attachments: [
+			{ id: "page-1", url: "data:image/jpeg;base64,AAAA", label: "report.pdf, page 1", badge: "PDF p.1" },
+		],
+	});
+
+	expect(screen.getByRole("img", { name: "report.pdf, page 1" })).toBeInTheDocument();
+	expect(screen.getByText("PDF p.1")).toBeInTheDocument();
+	userEvent.click(screen.getByRole("button", { name: "Remove report.pdf, page 1" }));
+	expect(onRemoveAttachment).toHaveBeenCalledWith("page-1");
 });
 
 test("attaches pasted images", () => {
-	const { onAddImages, input } = renderComposer({ modelDetails: [visionModel] });
+	const { onAddFiles, input } = renderComposer({ modelDetails: [visionModel] });
 
 	fireEvent.paste(input, { clipboardData: { files: [image("pasted.png")] } });
 
-	expect(onAddImages).toHaveBeenCalledWith([expect.objectContaining({ name: "pasted.png" })]);
+	expect(onAddFiles).toHaveBeenCalledWith([expect.objectContaining({ name: "pasted.png" })]);
 });
 
 test("shows attached images, each with a button to remove it, and sends them without text", () => {
-	const { onRemoveImage, onSubmit } = renderComposer({
+	const { onRemoveAttachment, onSubmit } = renderComposer({
 		modelDetails: [visionModel],
 		attachments: [
 			{ id: "one", url: "data:image/jpeg;base64,AAAA" },
@@ -90,7 +125,7 @@ test("shows attached images, each with a button to remove it, and sends them wit
 
 	expect(screen.getByRole("img", { name: "Attachment 2" })).toBeInTheDocument();
 	userEvent.click(screen.getByRole("button", { name: "Remove attachment 1" }));
-	expect(onRemoveImage).toHaveBeenCalledWith("one");
+	expect(onRemoveAttachment).toHaveBeenCalledWith("one");
 
 	userEvent.click(screen.getByRole("button", { name: "Send" }));
 	expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -103,7 +138,7 @@ test("won't send images to a model that can't read them, and says why", () => {
 		attachments: [{ id: "one", url: "data:image/jpeg;base64,AAAA" }],
 	});
 
-	expect(screen.getByText(/can't read images/)).toBeInTheDocument();
+	expect(screen.getByText(/can't read images or PDFs/)).toBeInTheDocument();
 	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
 
