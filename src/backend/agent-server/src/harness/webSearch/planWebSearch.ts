@@ -37,7 +37,7 @@ const truncate = (text: string, max: number) => (text.length > max ? `${text.sli
  * Replaces the latest user message: asks for a search plan for it instead of an answer. Kept short on purpose: the
  * model reads it on every message, and on a CPU every token of it adds noticeable delay.
  */
-const buildPlannerRequest = (today: string, latest: string) =>
+const buildPlannerRequest = (today: string, latest: string, imageCount = 0) =>
 	[
 		`Do not answer the message below yet. Decide if answering it needs a web search. Today is ${today}.`,
 		"Search for: recent or changing facts (news, prices, releases, versions, results, weather, ages, who holds a " +
@@ -48,6 +48,12 @@ const buildPlannerRequest = (today: string, latest: string) =>
 			'"it", "that"), with the year if about something recent.',
 		'Reply with JSON only: {"search": true, "queries": ["..."]} or {"search": false, "queries": []}',
 		`Message: ${truncate(latest, 4000)}`,
+		...(imageCount
+			? [
+					`(The message comes with ${imageCount === 1 ? "an image" : `${imageCount} images`}, not shown here. ` +
+						"Reading, counting or describing what is in an image does not need a search.)",
+				]
+			: []),
 	].join("\n");
 
 /** Reads the planner's reply, tolerating text around the JSON. Returns null if it cannot be understood. */
@@ -106,7 +112,11 @@ const planWebSearch = async ({
 	signal,
 }: PlanWebSearchArgs): Promise<WebSearchPlan> => {
 	const latestIndex = lastUserIndex(messages);
-	const latest = latestIndex === -1 ? "" : messages[latestIndex].content;
+	const latestMessage = latestIndex === -1 ? undefined : messages[latestIndex];
+	const latest = latestMessage?.content ?? "";
+	// The planner is told about the latest message's images but not shown them: the model would have to read them
+	// twice, once to plan and again to answer, since they are in the one message the two requests do not share.
+	const imageCount = latestMessage?.role === "user" ? (latestMessage.images?.length ?? 0) : 0;
 	if (!latest.trim()) {
 		return { search: false, queries: [] };
 	}
@@ -117,7 +127,7 @@ const planWebSearch = async ({
 			{
 				messages: [
 					...messages.slice(0, latestIndex),
-					{ role: "user", content: buildPlannerRequest(today, latest) },
+					{ role: "user", content: buildPlannerRequest(today, latest, imageCount) },
 				],
 				tools,
 				format: PLAN_SCHEMA,

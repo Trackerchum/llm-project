@@ -1,3 +1,4 @@
+import { checkImage, MAX_IMAGES_PER_MESSAGE } from "../../chatImages";
 import { ChatPostBodyValidationResult } from "./ChatPostBodyValidationResult";
 
 const maxPromptLength = 8000;
@@ -7,13 +8,35 @@ const validateChatPostBody = (body: unknown): ChatPostBodyValidationResult => {
 		return { ok: false, error: "Invalid request body." };
 	}
 
-	const { prompt, chatId, model } = body as {
+	const {
+		prompt,
+		chatId,
+		model,
+		images = [],
+	} = body as {
 		prompt?: unknown;
 		chatId?: unknown;
 		model?: unknown;
+		images?: unknown;
 	};
 
-	if (typeof prompt !== "string" || prompt.trim().length === 0) {
+	if (!Array.isArray(images)) {
+		return { ok: false, error: "Error, images must be an array." };
+	}
+
+	if (images.length > MAX_IMAGES_PER_MESSAGE) {
+		return { ok: false, error: `Error, a message can have at most ${MAX_IMAGES_PER_MESSAGE} images.` };
+	}
+
+	for (const [index, image] of images.entries()) {
+		const problem = checkImage(image);
+		if (problem) {
+			return { ok: false, error: `Error, image ${index + 1} ${problem}` };
+		}
+	}
+
+	// A message may be images alone.
+	if (typeof prompt !== "string" || (prompt.trim().length === 0 && images.length === 0)) {
 		return { ok: false, error: "Error, prompt must be a non-empty string." };
 	}
 
@@ -35,6 +58,7 @@ const validateChatPostBody = (body: unknown): ChatPostBodyValidationResult => {
 			prompt: prompt.trim(),
 			chatId: chatId.trim(),
 			model: model.trim(),
+			images: images as string[],
 		},
 	};
 };

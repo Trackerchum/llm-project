@@ -1,6 +1,7 @@
-import { AgentRunProgressEvent, AgentRunRequest, AgentRunSuccess, McpServerConfig } from "../contracts";
+import { AgentRunProgressEvent, AgentRunRequest, AgentRunSuccess, McpServerConfig, Message } from "../contracts";
 import { mcpToOllamaTools, OllamaClient, OllamaModelOptions } from "../ollama";
 import { WebRetriever } from "../rag";
+import { AgentError } from "./AgentError";
 import { TurnStream } from "./deltaGate";
 import { createMcpToolbox, emptyToolbox, McpToolbox } from "./mcpToolbox";
 import { requestAssistantTurn } from "./requestAssistantTurn";
@@ -22,6 +23,11 @@ type RunAgentDeps = {
 	webRetriever?: WebRetriever;
 	/** Model parameters sent with every chat request (e.g. a larger `num_ctx` to fit search results). */
 	modelOptions?: OllamaModelOptions;
+	/**
+	 * Whether a model can read images. Only asked when the conversation has images. Without it every model is
+	 * assumed to, and Ollama reports any that cannot.
+	 */
+	canReadImages?: (model: string) => Promise<boolean>;
 };
 
 type RunAgentOptions = {
@@ -32,6 +38,43 @@ type RunAgentOptions = {
 	onEvent?: (event: AgentRunProgressEvent) => void;
 	/** Aborts the run (e.g. the caller went away). The run then rejects. */
 	signal?: AbortSignal;
+};
+
+const hasImages = (message: Message) => message.role === "user" && !!message.images?.length;
+
+const withoutImages = (message: Message): Message => {
+	if (message.role !== "user" || !message.images) {
+		return message;
+	}
+	const { images: _images, ...rest } = message;
+	return rest;
+};
+
+/** Ollama, with every image left out of the conversation, for a model that cannot read them. */
+const hidingImages = (ollama: RunAgentDeps["ollama"]): RunAgentDeps["ollama"] => ({
+	chat: (chat, model, options) =>
+		ollama.chat({ ...chat, messages: chat.messages.map(withoutImages) }, model, options),
+});
+
+/**
+ * The Ollama client to run with. A model that cannot read images still gets the conversation, without its earlier
+ * images, but a message to answer that comes with images is an error: the answer would ignore them.
+ */
+const ollamaForModel = async (request: AgentRunRequest, deps: RunAgentDeps): Promise<RunAgentDeps["ollama"]> => {
+	if (!deps.canReadImages || !request.messages.some(hasImages)) {
+		return deps.ollama;
+	}
+	if (await deps.canReadImages(request.model)) {
+		return deps.ollama;
+	}
+	const latest = request.messages[lastUserIndex(request.messages)];
+	if (latest && hasImages(latest)) {
+		throw new AgentError(
+			400,
+			`The model ${request.model} cannot read images. Choose a model that can, or send the message without them.`,
+		);
+	}
+	return hidingImages(deps.ollama);
 };
 
 /**
@@ -45,7 +88,8 @@ const runAgent = async (
 	deps: RunAgentDeps,
 	options: RunAgentOptions = {},
 ): Promise<AgentRunSuccess> => {
-	const { ollama, maxToolRounds = DEFAULT_MAX_TOOL_ROUNDS, modelOptions } = deps;
+	const { maxToolRounds = DEFAULT_MAX_TOOL_ROUNDS, modelOptions } = deps;
+	const ollama = await ollamaForModel(request, deps);
 	const { onEvent, signal } = options;
 	const openToolbox = deps.openToolbox ?? createMcpToolbox;
 	const stream: TurnStream | undefined = onEvent && {
@@ -60,9 +104,12 @@ const runAgent = async (
 	try {
 		// The question to answer, without any search record from an earlier attempt (a new one replaces it).
 		const questionIndex = lastUserIndex(messages);
-		const question = questionIndex === -1 ? undefined : messages[questionIndex].content;
+		const questionMessage = questionIndex === -1 ? undefined : messages[questionIndex];
+		const question = questionMessage?.content;
+		const questionImages =
+			questionMessage?.role === "user" && questionMessage.images ? { images: questionMessage.images } : {};
 		if (question !== undefined) {
-			messages[questionIndex] = { role: "user", content: question };
+			messages[questionIndex] = { role: "user", content: question, ...questionImages };
 		}
 		// Earlier questions are shown to the model with the search evidence their answers were based on.
 		const hideSearchRecords = showSearchRecords(messages);
@@ -82,7 +129,7 @@ const runAgent = async (
 
 		// The model sees the question with the search results in it.
 		if (webSearch) {
-			messages[questionIndex] = { role: "user", content: webSearch.augmentedQuestion };
+			messages[questionIndex] = { role: "user", content: webSearch.augmentedQuestion, ...questionImages };
 		}
 
 		const finish = (answer: string): AgentRunSuccess => {
@@ -96,7 +143,12 @@ const runAgent = async (
 			hideSearchRecords();
 			if (question !== undefined) {
 				const record = webSearch && recordSearch(webSearch.context, answer, webSearch.searchedOn);
-				messages[questionIndex] = { role: "user", content: question, ...(record ? { webSearch: record } : {}) };
+				messages[questionIndex] = {
+					role: "user",
+					content: question,
+					...questionImages,
+					...(record ? { webSearch: record } : {}),
+				};
 			}
 			messages.push({ role: "assistant", content: response });
 			return { ok: true, response, messages };

@@ -343,6 +343,60 @@ describe("runAgent", () => {
 		expect(ollama.chat).not.toHaveBeenCalled();
 	});
 
+	describe("with images", () => {
+		const image = "aW1hZ2U=";
+		const withImage: Message = { role: "user", content: "Add up the numbers", images: [image] };
+
+		it("sends the question's images to the model and keeps them in the transcript", async () => {
+			const ollama = makeOllama(assistant({ content: "42" }));
+			const canReadImages = jest.fn(async () => true);
+
+			const result = await runAgent({ model: "m", messages: [withImage] }, { ollama, canReadImages });
+
+			expect(canReadImages).toHaveBeenCalledWith("m");
+			expect(ollama.chat.mock.calls[0][0].messages[1]).toEqual(withImage);
+			expect(result.messages.slice(1)).toEqual([withImage, { role: "assistant", content: "42" }]);
+		});
+
+		it("does not ask whether the model reads images when there are none", async () => {
+			const canReadImages = jest.fn(async () => false);
+
+			await runAgent(
+				{ model: "m", messages: [userMessage] },
+				{ ollama: makeOllama(assistant({ content: "ok" })), canReadImages },
+			);
+
+			expect(canReadImages).not.toHaveBeenCalled();
+		});
+
+		it("fails with a 400 when the question has images and the model cannot read them", async () => {
+			const ollama = makeOllama();
+			const openToolbox = jest.fn();
+
+			await expect(
+				runAgent(
+					{ model: "m", messages: [withImage], mcpServers },
+					{ ollama, canReadImages: async () => false, openToolbox },
+				),
+			).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("cannot read images") });
+			expect(ollama.chat).not.toHaveBeenCalled();
+			expect(openToolbox).not.toHaveBeenCalled();
+		});
+
+		it("leaves earlier images out for a model that cannot read them, but keeps them in the transcript", async () => {
+			const ollama = makeOllama(assistant({ content: "ok" }));
+			const history: Message[] = [withImage, { role: "assistant", content: "42" }, userMessage];
+
+			const result = await runAgent(
+				{ model: "m", messages: history },
+				{ ollama, canReadImages: async () => false },
+			);
+
+			expect(ollama.chat.mock.calls[0][0].messages[1]).toEqual({ role: "user", content: "Add up the numbers" });
+			expect(result.messages[1]).toEqual(withImage);
+		});
+	});
+
 	describe("with web search", () => {
 		const question: Message = { role: "user", content: "Who won the 2026 world cup?" };
 		const context: RetrievedContext = {
@@ -528,6 +582,46 @@ describe("runAgent", () => {
 			expect(ollama.requests[1].messages[1]).toEqual(expectedShown);
 			expect(ollama.requests[1].messages[3]).toEqual({ role: "user", content: "Who scored?" });
 			expect(result.messages.slice(1)).toEqual([...history, { role: "assistant", content: "I am not sure." }]);
+		});
+		it("keeps the question's images with it while searching, and tells the planner about them without showing them", async () => {
+			const withImage: Message = { role: "user", content: "Who won the 2026 world cup?", images: ["aW1n"] };
+			const ollama = makeRecordingOllama(
+				plan(true, ["2026 world cup winner"]),
+				assistant({ content: "Spain [1]." }),
+			);
+
+			const result = await runAgent(
+				{ model: "m", messages: [withImage] },
+				{ ollama, webRetriever: makeRetriever() },
+			);
+
+			const planned = ollama.requests[0].messages[1];
+			expect(planned).not.toHaveProperty("images");
+			expect(planned.content).toContain("comes with an image, not shown here");
+			const answered = ollama.requests[1].messages[1];
+			expect(answered).toMatchObject({ role: "user", images: ["aW1n"] });
+			expect(answered.content).toContain("Message: Who won the 2026 world cup?");
+			expect(result.messages[1]).toMatchObject({ ...withImage, webSearch: expect.any(Object) });
+		});
+
+		it("keeps the images of earlier questions shown with their evidence", async () => {
+			const record = {
+				searchedOn: "Monday, 1 December 2026",
+				sources: [{ id: 1, title: "Final report", url: "https://news.example/final" }],
+				passages: [{ sourceId: 1, text: "Spain beat Brazil 2-1 in the final." }],
+			};
+			const earlier: Message = { role: "user", content: "Who is this?", images: ["aW1n"], webSearch: record };
+			const history: Message[] = [earlier, { role: "assistant", content: "A player [1]." }, userMessage];
+			const ollama = makeRecordingOllama(plan(false), assistant({ content: "Hello" }));
+
+			const result = await runAgent({ model: "m", messages: history }, { ollama, webRetriever: makeRetriever() });
+
+			expect(ollama.requests[1].messages[1]).toEqual({
+				role: "user",
+				content: expect.stringContaining("Who is this?\n\n(Web search results"),
+				images: ["aW1n"],
+			});
+			expect(result.messages[1]).toEqual(earlier);
 		});
 	});
 });

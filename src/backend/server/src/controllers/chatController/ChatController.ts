@@ -3,6 +3,7 @@ import { Express, Request, Response } from "express";
 import type { AgentRunProgressEvent } from "@AgentContracts";
 import { BaseController } from "@Shared/controllers/BaseController";
 import { measure } from "@Shared/logging";
+import { imageIdsIn, withImageData, withImageIds } from "../../chatImages";
 import { AgentClient } from "../../clients/agentClient";
 import { claimAnonymousChats, createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 import { getMcpServers } from "../../config/mcpServers";
@@ -76,7 +77,7 @@ export class ChatController extends BaseController {
 			});
 		}
 
-		const { prompt, chatId, model } = validationResult.value;
+		const { prompt, chatId, model, images } = validationResult.value;
 		const chatHistoryStore = createChatHistoryStore(getChatOwner(res), this);
 
 		const availableModels = await measure("Agent list models", () => this.agentClient.listModels());
@@ -97,15 +98,28 @@ export class ChatController extends BaseController {
 		}
 
 		const activeChatHistory = await chatHistoryStore.get(chatId);
+		const savedChatId = activeChatHistory?.id ?? randomUUID();
 
-		// Name new chats concurrently with the agent run. The client never rejects, so this cannot go unhandled.
-		const chatNamePromise = activeChatHistory
-			? undefined
-			: measure("Agent generate chat name", () => this.agentClient.title({ model, prompt }));
+		// The chat's earlier images go back to the model with the messages they came with.
+		const earlierImageIds = imageIdsIn(activeChatHistory?.messages ?? []);
+		const earlierImages =
+			earlierImageIds.length > 0
+				? await measure("Get chat images", () => chatHistoryStore.getImages(savedChatId, earlierImageIds))
+				: {};
+
+		// Name new chats concurrently with the agent run. The client never rejects, so this cannot go unhandled. A
+		// message of images alone has nothing to name the chat after.
+		const chatNamePromise =
+			activeChatHistory || !prompt
+				? undefined
+				: measure("Agent generate chat name", () => this.agentClient.title({ model, prompt }));
 
 		const runRequest = {
 			model,
-			messages: [...(activeChatHistory?.messages ?? []), { role: "user" as const, content: prompt }],
+			messages: [
+				...withImageData(activeChatHistory?.messages ?? [], earlierImages),
+				{ role: "user" as const, content: prompt, ...(images.length > 0 ? { images } : {}) },
+			],
 			mcpServers: getMcpServers(),
 		};
 
@@ -160,10 +174,19 @@ export class ChatController extends BaseController {
 			return undefined;
 		}
 
+		// The images are kept apart from the chat, which refers to them by id.
+		const transcript = withImageIds(run.data.messages);
+		const newImages = Object.fromEntries(
+			Object.entries(transcript.images).filter(([imageId]) => !(imageId in earlierImages)),
+		);
+		if (Object.keys(newImages).length > 0) {
+			await measure("Save chat images", () => chatHistoryStore.saveImages(savedChatId, newImages));
+		}
+
 		const chatHistory = {
-			id: activeChatHistory?.id ?? randomUUID(),
+			id: savedChatId,
 			name: chatName,
-			messages: run.data.messages,
+			messages: transcript.messages,
 		};
 
 		await chatHistoryStore.save(chatHistory);

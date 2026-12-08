@@ -90,6 +90,17 @@ export class RedisClient {
 		});
 	};
 
+	/** The values of `fields` in a hash, in the same order; null for a field it does not have. */
+	hashGetMany = (key: string, fields: string[]): Promise<Array<string | null>> => {
+		return measure("RedisClient hmGet", async () => {
+			if (fields.length === 0) {
+				return [];
+			}
+			const values = await this.Client.hmGet(key, fields);
+			return values.map((value) => (typeof value === "string" ? value : null));
+		});
+	};
+
 	hashGetAll = (key: string): Promise<Record<string, string>> => {
 		return measure("RedisClient hGetAll", () => this.Client.hGetAll(key));
 	};
@@ -109,6 +120,13 @@ export class RedisClient {
 	hashSetWithExpiry = async (key: string, field: string, value: string, ttlSeconds: number) => {
 		await measure("RedisClient hSet+expire", () =>
 			this.Client.multi().hSet(key, field, value).expire(key, ttlSeconds).exec(),
+		);
+	};
+
+	/** Sets several fields of a hash and makes the whole key expire `ttlSeconds` from now, atomically. */
+	hashSetManyWithExpiry = async (key: string, values: Record<string, string>, ttlSeconds: number) => {
+		await measure("RedisClient hSet+expire", () =>
+			this.Client.multi().hSet(key, values).expire(key, ttlSeconds).exec(),
 		);
 	};
 

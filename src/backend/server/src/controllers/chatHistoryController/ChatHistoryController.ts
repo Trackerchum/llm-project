@@ -1,6 +1,7 @@
 import { Express } from "express";
 import { BaseController } from "@Shared/controllers/BaseController";
 import { measure } from "@Shared/logging";
+import { detectImageType, isImageId } from "../../chatImages";
 import { claimAnonymousChats, createChatHistoryStore, getChatOwner, identifyChatOwner } from "../../chatOwner";
 
 export class ChatHistoryController extends BaseController {
@@ -26,6 +27,42 @@ export class ChatHistoryController extends BaseController {
 				});
 			}
 		});
+
+		// An image attached to a message of one of the owner's chats. Image ids are hashes of the image, so a response
+		// never changes and the browser may keep it.
+		app.get(
+			`${this.baseUrl}/:chatId/images/:imageId`,
+			identifyChatOwner,
+			claimAnonymousChats(this),
+			async (req, res) => {
+				const owner = getChatOwner(res);
+				const chatHistoryStore = createChatHistoryStore(owner, this);
+				const chatId = `${req.params.chatId ?? ""}`;
+				const imageId = `${req.params.imageId ?? ""}`;
+				if (!chatId || !isImageId(imageId)) {
+					return res.status(404).json({ ok: false, error: "Image not found." });
+				}
+
+				try {
+					const images = await measure("getChatImage", () => chatHistoryStore.getImages(chatId, [imageId]), {
+						owner: owner.kind,
+					});
+					const data = images[imageId];
+					const bytes = data === undefined ? undefined : Buffer.from(data, "base64");
+					const type = bytes && detectImageType(bytes);
+					if (!bytes || !type) {
+						return res.status(404).json({ ok: false, error: "Image not found." });
+					}
+					res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+					res.setHeader("X-Content-Type-Options", "nosniff");
+					// Whose image it is depends on these as well as the URL.
+					res.setHeader("Vary", "X-Access-Token, Cookie");
+					return res.type(type).send(bytes);
+				} catch (error) {
+					return res.status(500).json({ ok: false, error: `Error fetching image: ${error}` });
+				}
+			},
+		);
 
 		app.delete(`${this.baseUrl}/:chatId`, identifyChatOwner, claimAnonymousChats(this), async (req, res) => {
 			const owner = getChatOwner(res);

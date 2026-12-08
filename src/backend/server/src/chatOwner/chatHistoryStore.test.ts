@@ -1,16 +1,21 @@
 import { createAnonymousChatHistoryStore, moveAnonymousChatsToUser } from "./chatHistoryStore";
 
 const mockSaveUserChatHistory = jest.fn();
+const mockSaveUserChatImages = jest.fn();
 jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
 	saveUserChatHistory: (...args: unknown[]) => mockSaveUserChatHistory(...args),
+	saveUserChatImages: (...args: unknown[]) => mockSaveUserChatImages(...args),
 }));
 
 const redisClient = {
 	hashGet: jest.fn(),
+	hashGetMany: jest.fn(),
 	hashGetAll: jest.fn(),
 	hashTakeAll: jest.fn(),
 	hashSetWithExpiry: jest.fn(),
+	hashSetManyWithExpiry: jest.fn(),
 	hashDelete: jest.fn(),
+	delete: jest.fn(),
 	expire: jest.fn(),
 };
 const chat = (id: string) => ({ id, name: id, messages: [] as unknown[] });
@@ -18,7 +23,10 @@ const stored = (id: string, createdAt: number) => JSON.stringify({ createdAt, ch
 
 beforeEach(() => {
 	Object.values(redisClient).forEach((mock) => mock.mockReset());
+	// Like Redis: a hash that does not exist reads as empty.
+	redisClient.hashGetAll.mockResolvedValue({});
 	mockSaveUserChatHistory.mockReset();
+	mockSaveUserChatImages.mockReset();
 });
 
 describe("moveAnonymousChatsToUser", () => {
@@ -37,6 +45,24 @@ describe("moveAnonymousChatsToUser", () => {
 		expect(redisClient.hashSetWithExpiry).not.toHaveBeenCalled();
 	});
 
+	it("moves each chat's images before the chat, then deletes them from Redis", async () => {
+		redisClient.hashTakeAll.mockResolvedValue({ a: stored("a", 1), b: stored("b", 2) });
+		redisClient.hashGetAll.mockImplementation(async (key: string) =>
+			key === "anonymous-chat-images:session:a" ? { img: "data" } : {},
+		);
+
+		await moveAnonymousChatsToUser(clients, "session", "user-1", 60);
+
+		expect(mockSaveUserChatImages.mock.calls).toEqual([[mongoClient, "user-1", "a", { img: "data" }]]);
+		expect(mockSaveUserChatImages.mock.invocationCallOrder[0]).toBeLessThan(
+			mockSaveUserChatHistory.mock.invocationCallOrder[0],
+		);
+		expect(redisClient.delete.mock.calls).toEqual([
+			["anonymous-chat-images:session:a"],
+			["anonymous-chat-images:session:b"],
+		]);
+	});
+
 	it("does nothing for a session with no chats", async () => {
 		redisClient.hashTakeAll.mockResolvedValue({});
 
@@ -53,6 +79,12 @@ describe("moveAnonymousChatsToUser", () => {
 			["anonymous-chat-histories:session", "b", stored("b", 2), 60],
 			["anonymous-chat-histories:session", "c", stored("c", 3), 60],
 		]);
+		// The images of the chats put back are kept, and live as long as their chats.
+		expect(redisClient.delete.mock.calls).toEqual([["anonymous-chat-images:session:a"]]);
+		expect(redisClient.expire.mock.calls).toEqual([
+			["anonymous-chat-images:session:b", 60],
+			["anonymous-chat-images:session:c", 60],
+		]);
 	});
 });
 
@@ -67,7 +99,11 @@ describe("createAnonymousChatHistoryStore", () => {
 		});
 
 		expect((await store.list()).map((entry) => entry.id)).toEqual(["a", "b"]);
-		expect(redisClient.expire).toHaveBeenCalledWith("anonymous-chat-histories:session", 60);
+		expect(redisClient.expire.mock.calls).toEqual([
+			["anonymous-chat-histories:session", 60],
+			["anonymous-chat-images:session:a", 60],
+			["anonymous-chat-images:session:b", 60],
+		]);
 	});
 
 	it("does not create an expiry for a session with no chats", async () => {
@@ -77,8 +113,22 @@ describe("createAnonymousChatHistoryStore", () => {
 		expect(redisClient.expire).not.toHaveBeenCalled();
 	});
 
-	it("deletes a single chat", async () => {
+	it("deletes a single chat, with its images", async () => {
 		await store.delete("a");
 		expect(redisClient.hashDelete).toHaveBeenCalledWith("anonymous-chat-histories:session", "a");
+		expect(redisClient.delete).toHaveBeenCalledWith("anonymous-chat-images:session:a");
+	});
+
+	it("keeps a chat's images in a hash of their own that expires with the session's chats", async () => {
+		await store.saveImages("a", { one: "data1", two: "data2" });
+		expect(redisClient.hashSetManyWithExpiry).toHaveBeenCalledWith(
+			"anonymous-chat-images:session:a",
+			{ one: "data1", two: "data2" },
+			60,
+		);
+
+		redisClient.hashGetMany.mockResolvedValue(["data1", null]);
+		expect(await store.getImages("a", ["one", "gone"])).toEqual({ one: "data1" });
+		expect(redisClient.hashGetMany).toHaveBeenCalledWith("anonymous-chat-images:session:a", ["one", "gone"]);
 	});
 });

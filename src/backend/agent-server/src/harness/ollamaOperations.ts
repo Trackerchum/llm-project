@@ -36,6 +36,18 @@ const listModels = async (ollama: OllamaOps): Promise<AgentModelDetails[]> => {
 };
 
 /**
+ * Whether a model can read images (Ollama's "vision" capability). If Ollama does not say what the model can do, it
+ * is assumed to: Ollama then reports the error itself.
+ */
+const canReadImages = async (ollama: Pick<OllamaOps, "showModel">, model: string): Promise<boolean> => {
+	const shown = await measure("Ollama show model", () => ollama.showModel(model));
+	if (shown.ok === false || shown.info.capabilities === undefined) {
+		return true;
+	}
+	return shown.info.capabilities.includes("vision");
+};
+
+/**
  * `modelOptions` should match the ones chat requests use: a different `num_ctx` makes Ollama unload and reload the
  * model, which for a large model can take minutes.
  */
@@ -73,4 +85,4 @@ const generateTitle = async (
 	return result.response.trim();
 };
 
-export { listModels, generateText, generateTitle, buildTitlePrompt, type OllamaOps };
+export { listModels, canReadImages, generateText, generateTitle, buildTitlePrompt, type OllamaOps };

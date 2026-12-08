@@ -74,7 +74,8 @@ const showSearchRecords = (messages: Message[]): (() => void) => {
 	messages.forEach((message, index) => {
 		if (message.role === "user" && message.webSearch) {
 			originals.set(index, message);
-			messages[index] = { role: "user", content: showRecord(message.content, message.webSearch) };
+			const { webSearch, ...shown } = message;
+			messages[index] = { ...shown, content: showRecord(message.content, webSearch) };
 		}
 	});
 	return () => originals.forEach((message, index) => (messages[index] = message));

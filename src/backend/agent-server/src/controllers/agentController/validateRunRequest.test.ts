@@ -28,6 +28,14 @@ describe("validateRunRequest", () => {
 		);
 	});
 
+	it("accepts user messages with base64 images and rejects anything else", () => {
+		const withImages = (images: unknown) => ({ ...valid, messages: [{ role: "user", content: "q", images }] });
+		expect(validateRunRequest(withImages(["aW1hZ2U=", "YWJj"])).ok).toBe(true);
+		for (const images of ["aW1hZ2U=", [1], [""], ["data:image/png;base64,aW1hZ2U="], ["abc"]]) {
+			expect(errorOf(withImages(images))).toBe("messages[0].images must be an array of base64-encoded images.");
+		}
+	});
+
 	it("accepts a web search mode and rejects unknown ones", () => {
 		expect(validateRunRequest({ ...valid, webSearch: "always" })).toMatchObject({
 			ok: true,
