@@ -39,6 +39,8 @@ const Sidebar = ({ id, title, isOpen, modal, onClose, children }: SidebarProps) 
 	return (
 		<>
 			{modal && isOpen && <div className="sidebar__backdrop" onClick={onClose} aria-hidden="true" />}
+			{/* Esc anywhere in the open drawer closes it; the controls inside stay the interactive elements. */}
+			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
 			<aside
 				id={id}
 				ref={asideRef}

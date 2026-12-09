@@ -12,6 +12,7 @@
 	line-height: 1;
 	white-space: nowrap;
 	cursor: pointer;
+	-webkit-user-select: none;
 	user-select: none;
 	transition:
 		background-color var(--duration-fast) ease,

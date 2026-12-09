@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from "vitest";
 import { isTokenExpired, refreshSession, signOut, subscribeToSession } from "./session";
 import { userCookieKey } from "../helpers/constants";
 import { makeToken } from "./testTokens";
@@ -8,17 +9,17 @@ const jsonResponse = (status: number, body: unknown) =>
 		headers: { "Content-Type": typeof body === "string" ? "text/html" : "application/json" },
 	});
 
-let cookieStore: { get: jest.Mock; set: jest.Mock; delete: jest.Mock };
-let fetchMock: jest.SpyInstance;
+let cookieStore: { get: Mock; set: Mock; delete: Mock };
+let fetchMock: MockInstance;
 
 beforeEach(() => {
 	cookieStore = {
-		get: jest.fn().mockResolvedValue(null),
-		set: jest.fn().mockResolvedValue(undefined),
-		delete: jest.fn().mockResolvedValue(undefined),
+		get: vi.fn().mockResolvedValue(null),
+		set: vi.fn().mockResolvedValue(undefined),
+		delete: vi.fn().mockResolvedValue(undefined),
 	};
 	Object.defineProperty(window, "cookieStore", { configurable: true, value: cookieStore });
-	fetchMock = jest.spyOn(window, "fetch");
+	fetchMock = vi.spyOn(window, "fetch");
 });
 
 afterEach(() => {
@@ -47,7 +48,7 @@ describe("refreshSession", () => {
 	it("stores the refreshed user and tells listeners", async () => {
 		const user = { id: "user-1", email: "test@test.com", token: makeToken(7200) };
 		fetchMock.mockResolvedValue(jsonResponse(200, user));
-		const onRefreshed = jest.fn();
+		const onRefreshed = vi.fn();
 		const unsubscribe = subscribeToSession({ onRefreshed });
 
 		const outcome = await refreshSession();
@@ -68,7 +69,7 @@ describe("refreshSession", () => {
 
 	it("signs the user out when the refresh token is turned down", async () => {
 		fetchMock.mockResolvedValue(jsonResponse(401, "Your session has expired. Please log in again."));
-		const onExpired = jest.fn();
+		const onExpired = vi.fn();
 		const unsubscribe = subscribeToSession({ onExpired });
 
 		const outcome = await refreshSession();
@@ -81,7 +82,7 @@ describe("refreshSession", () => {
 
 	it("keeps the user signed in when the identity server is unavailable", async () => {
 		fetchMock.mockResolvedValue(jsonResponse(502, "Bad Gateway"));
-		const onExpired = jest.fn();
+		const onExpired = vi.fn();
 		const unsubscribe = subscribeToSession({ onExpired });
 
 		const outcome = await refreshSession();

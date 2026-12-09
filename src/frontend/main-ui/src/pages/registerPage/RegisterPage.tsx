@@ -26,7 +26,7 @@ const RegisterPage = () => {
 	const client = new Client("/api/user");
 
 	const updateUser = (propName: keyof User, newValue: string) => {
-		let newUser = { ...user };
+		const newUser = { ...user };
 		newUser[propName] = newValue.trim();
 		setUser(newUser);
 	};
@@ -34,7 +34,7 @@ const RegisterPage = () => {
 	const onSubmit = async () => {
 		if (UserMethods.fieldsValidForRegister(user)) {
 			setLoading(true);
-			let postUser = { ...user };
+			const postUser = { ...user };
 			delete postUser.confirmPassword;
 
 			const response = await client.post<User>("/register", postUser);

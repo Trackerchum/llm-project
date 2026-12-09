@@ -1,13 +1,10 @@
-import { ReadableStream } from "stream/web";
+import { beforeEach, describe, expect, it, vi, type MockedFunction } from "vitest";
 import { ChatClient } from "./ChatClient";
 import { fetcher } from "./fetcher";
 
-jest.mock("./fetcher", () => ({ fetcher: jest.fn() }));
+vi.mock("./fetcher", () => ({ fetcher: vi.fn() }));
 
-// The jsdom bundled with Create React App has no ReadableStream; Node's is the same API.
-Object.assign(global, { ReadableStream });
-
-const mockFetcher = fetcher as jest.MockedFunction<typeof fetcher>;
+const mockFetcher = fetcher as MockedFunction<typeof fetcher>;
 
 const eventStream = (events: Array<{ event: string; data: unknown }>) => {
 	const encoder = new TextEncoder();
@@ -21,7 +18,7 @@ const eventStream = (events: Array<{ event: string; data: unknown }>) => {
 	});
 };
 
-const handlers = () => ({ onDelta: jest.fn(), onDiscard: jest.fn(), onName: jest.fn() });
+const handlers = () => ({ onDelta: vi.fn(), onDiscard: vi.fn(), onName: vi.fn() });
 
 describe("ChatClient.streamPrompt", () => {
 	beforeEach(() => mockFetcher.mockReset());
@@ -65,7 +62,7 @@ describe("ChatClient.streamPrompt", () => {
 				{ event: "done", data: done },
 			]),
 		});
-		const onContextCompression = jest.fn();
+		const onContextCompression = vi.fn();
 
 		const result = await new ChatClient().streamPrompt(
 			{ prompt: "And Mars?", chatId: "chat-1", model: "llama" },

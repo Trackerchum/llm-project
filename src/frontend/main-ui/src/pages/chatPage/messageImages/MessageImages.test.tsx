@@ -1,16 +1,18 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import MessageImages from "./MessageImages";
 
-const mockGetChatImage = jest.fn();
-jest.mock("../../../fetch", () => ({
-	ChatClient: jest.fn().mockImplementation(() => ({
-		getChatImage: (...args: unknown[]) => mockGetChatImage(...args),
-	})),
+const mockGetChatImage = vi.fn();
+vi.mock("../../../fetch", () => ({
+	// A function, not an arrow function: the component calls `new ChatClient()`.
+	ChatClient: vi.fn().mockImplementation(function () {
+		return { getChatImage: (...args: unknown[]) => mockGetChatImage(...args) };
+	}),
 }));
 
 beforeEach(() => {
 	// jsdom has no object URLs. Set before each test, since the test setup resets mocks.
-	URL.createObjectURL = jest.fn(() => "blob:saved-image");
+	URL.createObjectURL = vi.fn(() => "blob:saved-image");
 });
 
 afterEach(() => mockGetChatImage.mockReset());

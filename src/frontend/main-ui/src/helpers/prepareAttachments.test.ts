@@ -1,3 +1,4 @@
+import { expect, test } from "vitest";
 import { checkFileSize, formatBytes, maxAttachmentFileBytes } from "./prepareImage";
 import { isPdf, preparePdf } from "./preparePdf";
 

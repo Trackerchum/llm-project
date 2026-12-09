@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { fetcher } from "./fetcher";
 import { makeToken } from "../auth/testTokens";
 import { SESSION_EXPIRED_MESSAGE } from "../auth/session";
@@ -13,25 +14,25 @@ const isRefresh = (url: unknown) => String(url).endsWith("/api/user/refresh");
 const sentToken = (init: RequestInit | undefined) => new Headers(init?.headers).get("x-access-token");
 
 let storedUser: { id: string; token: string } | null;
-let fetchMock: jest.SpyInstance;
+let fetchMock: MockInstance;
 
 beforeEach(() => {
 	storedUser = null;
 	Object.defineProperty(window, "cookieStore", {
 		configurable: true,
 		value: {
-			get: jest.fn(async (name: string) =>
+			get: vi.fn(async (name: string) =>
 				name === userCookieKey && storedUser ? { name, value: JSON.stringify(storedUser) } : null,
 			),
-			set: jest.fn(async (name: string, value: string) => {
+			set: vi.fn(async (name: string, value: string) => {
 				storedUser = JSON.parse(value);
 			}),
-			delete: jest.fn(async () => {
+			delete: vi.fn(async () => {
 				storedUser = null;
 			}),
 		},
 	});
-	fetchMock = jest.spyOn(window, "fetch");
+	fetchMock = vi.spyOn(window, "fetch");
 });
 
 afterEach(() => {

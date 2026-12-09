@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ModelDetails } from "../../../fetch/ChatClient";
 import ModelInfo from "./ModelInfo";
@@ -18,8 +19,12 @@ const lfm: ModelDetails = {
 	capabilities: ["completion", "tools"],
 };
 
-const renderModelInfo = (onModelChange: (model: string) => void = () => {}, details: ModelDetails[] = [qwen]) =>
-	render(
+/**
+ * Renders the info button and shows its popover. jsdom hides a closed popover, as a browser does, but has no Popover
+ * API to open it with, so the panel is shown by taking its popover attribute away.
+ */
+const renderModelInfo = (onModelChange: (model: string) => void = () => {}, details: ModelDetails[] = [qwen]) => {
+	const result = render(
 		<ModelInfo
 			models={details.map((model) => model.name)}
 			details={details}
@@ -27,6 +32,9 @@ const renderModelInfo = (onModelChange: (model: string) => void = () => {}, deta
 			onModelChange={onModelChange}
 		/>,
 	);
+	result.container.querySelector("[popover]")?.removeAttribute("popover");
+	return result;
+};
 
 describe("ModelInfo", () => {
 	it("shows the key facts on each card", () => {
@@ -53,7 +61,7 @@ describe("ModelInfo", () => {
 	});
 
 	it("lets users pick another model from its card", () => {
-		const onModelChange = jest.fn();
+		const onModelChange = vi.fn();
 		renderModelInfo(onModelChange, [qwen, lfm]);
 
 		fireEvent.click(screen.getByRole("button", { name: /Use this model.*lfm3:1\.7b/, hidden: true }));

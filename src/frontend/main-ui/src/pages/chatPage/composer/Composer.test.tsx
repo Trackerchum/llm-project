@@ -1,3 +1,4 @@
+import { expect, test, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,10 +14,10 @@ const renderComposer = ({
 	modelDetails = [] as ModelDetails[],
 	attachments = [] as Attachment[],
 } = {}) => {
-	const onSubmit = jest.fn();
-	const onCancel = jest.fn();
-	const onAddFiles = jest.fn();
-	const onRemoveAttachment = jest.fn();
+	const onSubmit = vi.fn();
+	const onCancel = vi.fn();
+	const onAddFiles = vi.fn();
+	const onRemoveAttachment = vi.fn();
 
 	const Harness = () => {
 		const [value, setValue] = useState(initialValue);
