@@ -1,0 +1,11 @@
+{
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		// Evalite publishes ES modules only, which the server's "node" resolution cannot find.
+		"module": "esnext",
+		"moduleResolution": "bundler"
+	},
+	"include": ["./**/*.ts", "../evalite.config.ts"],
+	// Replaces the server's exclude list, which leaves out the evals.
+	"exclude": []
+}

@@ -1,3 +1,5 @@
 {
-	"extends": "../tsconfig.json"
+	"extends": "../tsconfig.json",
+	// The evals have their own tsconfig (evals/tsconfig.json).
+	"exclude": ["node_modules", "build", "evals", "evalite.config.ts"]
 }
