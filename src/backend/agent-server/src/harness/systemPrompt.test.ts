@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { Message } from "../contracts";
 import { ensureSystemPrompt, SYSTEM_PROMPT } from "./systemPrompt";
 

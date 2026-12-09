@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { isAbortError, serializeError } from "./serializeError";
 
 describe("serializeError", () => {

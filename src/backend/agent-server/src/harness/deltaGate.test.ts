@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { classifyPrefix, createDeltaGate } from "./deltaGate";
 
 describe("classifyPrefix", () => {
@@ -23,7 +24,7 @@ describe("classifyPrefix", () => {
 });
 
 describe("createDeltaGate", () => {
-	const makeStream = () => ({ delta: jest.fn(), discard: jest.fn() });
+	const makeStream = () => ({ delta: vi.fn(), discard: vi.fn() });
 
 	it("passes prose through as it arrives", () => {
 		const stream = makeStream();

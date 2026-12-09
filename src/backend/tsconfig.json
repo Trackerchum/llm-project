@@ -19,8 +19,7 @@
         "removeComments": true,
         "skipLibCheck": true,
         "types": [
-            "node",
-            "jest"
+            "node"
         ],
         "noUnusedLocals": true,
         "resolveJsonModule": true,

@@ -1,3 +1,4 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -11,21 +12,21 @@ const createFakeRedis = () => {
 	const store = new Map<string, string>();
 	return {
 		store,
-		get: jest.fn(async (key: string) => store.get(key) ?? null),
-		set: jest.fn(async (key: string, value: string) => {
+		get: vi.fn(async (key: string) => store.get(key) ?? null),
+		set: vi.fn(async (key: string, value: string) => {
 			store.set(key, value);
 			return "OK";
 		}),
-		setWithExpiry: jest.fn(async (key: string, value: string) => {
+		setWithExpiry: vi.fn(async (key: string, value: string) => {
 			store.set(key, value);
 			return "OK";
 		}),
-		take: jest.fn(async (key: string) => {
+		take: vi.fn(async (key: string) => {
 			const value = store.get(key) ?? null;
 			store.delete(key);
 			return value;
 		}),
-		delete: jest.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
+		delete: vi.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
 	};
 };
 

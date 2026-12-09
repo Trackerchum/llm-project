@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { Message } from "../../contracts";
 import { RetrievedContext } from "../../rag";
 import { recordSearch, showSearchRecords } from "./searchRecords";

@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { bm25Scores, tokenize } from "./bm25";
 import { cosineSimilarity, rankIndexes, reciprocalRankFusion } from "./fuse";
 

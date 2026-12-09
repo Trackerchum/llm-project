@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OllamaClient } from "./OllamaClient";
 import { mcpToOllamaTools } from "./mcpToOllamaTools";
 
@@ -5,7 +6,7 @@ const jsonResponse = (body: unknown, init: { status?: number } = {}) =>
 	new Response(JSON.stringify(body), { status: init.status ?? 200 });
 
 describe("OllamaClient", () => {
-	const fetchMock = jest.fn();
+	const fetchMock = vi.fn();
 	const client = new OllamaClient("http://ollama:11434");
 
 	beforeEach(() => {
@@ -185,7 +186,7 @@ describe("OllamaClient", () => {
 			},
 		});
 		fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
-		const onDelta = jest.fn();
+		const onDelta = vi.fn();
 
 		const result = await client.chat({ messages: [{ role: "user", content: "hi" }] }, "m", { onDelta });
 
@@ -206,7 +207,7 @@ describe("OllamaClient", () => {
 	it("reports an error line in a streamed chat as a failure", async () => {
 		fetchMock.mockResolvedValue(new Response('{"error":"model crashed"}\n', { status: 200 }));
 
-		await expect(client.chat({ messages: [] }, "m", { onDelta: jest.fn() })).resolves.toEqual({
+		await expect(client.chat({ messages: [] }, "m", { onDelta: vi.fn() })).resolves.toEqual({
 			ok: false,
 			error: "ollama_error",
 			statusCode: 502,

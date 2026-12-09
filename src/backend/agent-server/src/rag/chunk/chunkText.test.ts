@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { chunkText } from "./chunkText";
 
 const sentence = (n: number) => `Sentence number ${n} says something.`;

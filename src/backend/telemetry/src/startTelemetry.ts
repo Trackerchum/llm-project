@@ -16,7 +16,7 @@ export type TelemetryOptions = {
 
 const LEVELS: LoggerLevel[] = ["debug", "info", "warn", "error", "silent"];
 
-/** `LOG_LEVEL` if it names a level; otherwise "info", or "silent" under Jest so test output stays readable. */
+/** `LOG_LEVEL` if it names a level; otherwise "info", or "silent" in tests (Vitest sets `NODE_ENV=test`) so test output stays readable. */
 const logLevelFrom = (env: NodeJS.ProcessEnv): LoggerLevel => {
 	const level = env.LOG_LEVEL?.toLowerCase() as LoggerLevel | undefined;
 	if (level && LEVELS.includes(level)) {

@@ -243,7 +243,7 @@ The non-streaming `POST /api/chat` and `POST /agent/run` stay for scripts and ot
 
 **Access control.** Besides network isolation, every `/agent` request must carry the shared secret in the `X-Agent-Token` header (`AGENT_TOKEN`, which must match in the server and agent env files). `MCP_ALLOWED_HOSTS` (optional, comma-separated `host` or `host:port`) restricts which hosts MCP server URLs may point at; set it, and validate server-side, before MCP server URLs can come from users (SSRF).
 
-**Tests.** `npm test` inside `src/backend/agent-server` or `src/backend/server` runs the jest suites.
+**Tests.** `npm test` inside `src/backend/agent-server` or `src/backend/server` runs the Vitest suites.
 
 MongoDB defaults (development only):
 - Host (inside Docker network): `db-mongo`
@@ -316,7 +316,7 @@ Every backend server logs and traces through `src/backend/telemetry` (`@untitled
 {"level":"info","time":"2026-12-04T11:37:54.635Z","service":"server","trace_id":"aec9…","span_id":"252f…","action_name":"Agent list models","result":"SUCCESS","duration_ms":227.1,"msg":"Agent list models"}
 ```
 
-Use `log.info/warn/error(message, attributes?, error?)` for events, and `measure(name, operation, attributes?)` to time a unit of work: it writes one record with `action_name`, `result` (`SUCCESS`, `ERROR`, or `CANCELLED` when an `AbortSignal` stopped it) and `duration_ms`, and returns or rethrows exactly what the operation did. Errors are logged with their type, message, stack and cause. `LOG_LEVEL` sets the lowest level written (`info` by default, `silent` under Jest). The shared servers import these from `@Shared/logging`.
+Use `log.info/warn/error(message, attributes?, error?)` for events, and `measure(name, operation, attributes?)` to time a unit of work: it writes one record with `action_name`, `result` (`SUCCESS`, `ERROR`, or `CANCELLED` when an `AbortSignal` stopped it) and `duration_ms`, and returns or rethrows exactly what the operation did. Errors are logged with their type, message, stack and cause. `LOG_LEVEL` sets the lowest level written (`info` by default, `silent` under Vitest). The shared servers import these from `@Shared/logging`.
 
 **Traces** are off until `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) points at an OpenTelemetry collector or any backend that accepts OTLP over HTTP. Docker Compose sets it for every backend server, so in development they are on (see Viewing traces below). The other standard `OTEL_*` variables apply too (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SDK_DISABLED`, ...). When tracing is on:
 

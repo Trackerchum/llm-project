@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { Message } from "../../contracts";
 import { RetrievedContext } from "../../rag";
 import { augmentWithResults } from "./augmentWithResults";
@@ -43,7 +44,7 @@ describe("planWebSearch", () => {
 	];
 	const tools = [{ type: "function" as const, function: { name: "getDate" } }];
 	const plan = (reply: unknown, mode: "auto" | "always" = "auto") => {
-		const chat = jest.fn().mockResolvedValue(reply);
+		const chat = vi.fn().mockResolvedValue(reply);
 		return {
 			chat,
 			result: planWebSearch({

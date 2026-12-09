@@ -1,24 +1,25 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAnonymousChatHistoryStore, moveAnonymousChatsToUser } from "./chatHistoryStore";
 
-const mockSaveUserChatHistory = jest.fn();
-const mockSaveUserChatImages = jest.fn();
-const mockSaveUserChatArchive = jest.fn();
-jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
+const mockSaveUserChatHistory = vi.fn();
+const mockSaveUserChatImages = vi.fn();
+const mockSaveUserChatArchive = vi.fn();
+vi.mock("@Shared/clients/mongoClient/chatHistory", () => ({
 	saveUserChatHistory: (...args: unknown[]) => mockSaveUserChatHistory(...args),
 	saveUserChatImages: (...args: unknown[]) => mockSaveUserChatImages(...args),
 	saveUserChatArchive: (...args: unknown[]) => mockSaveUserChatArchive(...args),
 }));
 
 const redisClient = {
-	hashGet: jest.fn(),
-	hashGetMany: jest.fn(),
-	hashGetAll: jest.fn(),
-	hashTakeAll: jest.fn(),
-	hashSetWithExpiry: jest.fn(),
-	hashSetManyWithExpiry: jest.fn(),
-	hashDelete: jest.fn(),
-	delete: jest.fn(),
-	expire: jest.fn(),
+	hashGet: vi.fn(),
+	hashGetMany: vi.fn(),
+	hashGetAll: vi.fn(),
+	hashTakeAll: vi.fn(),
+	hashSetWithExpiry: vi.fn(),
+	hashSetManyWithExpiry: vi.fn(),
+	hashDelete: vi.fn(),
+	delete: vi.fn(),
+	expire: vi.fn(),
 };
 const chat = (id: string) => ({ id, name: id, messages: [] as unknown[] });
 const stored = (id: string, createdAt: number) => JSON.stringify({ createdAt, chat: chat(id) });

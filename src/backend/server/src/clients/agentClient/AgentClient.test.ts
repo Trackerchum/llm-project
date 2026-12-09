@@ -1,9 +1,10 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentClient } from "./AgentClient";
 
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 describe("AgentClient", () => {
-	const fetchMock = jest.fn();
+	const fetchMock = vi.fn();
 	const client = new AgentClient("http://agent-server:7001", "agent-secret");
 
 	beforeEach(() => {
@@ -98,7 +99,7 @@ describe("AgentClient", () => {
 					{ type: "done", response: "Hi", messages: [] },
 				]),
 			);
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			const result = await client.runStream(request, { onEvent });
 
@@ -119,7 +120,7 @@ describe("AgentClient", () => {
 				]),
 			);
 
-			await expect(client.runStream(request, { onEvent: jest.fn() })).resolves.toEqual({
+			await expect(client.runStream(request, { onEvent: vi.fn() })).resolves.toEqual({
 				ok: false,
 				status: 500,
 				error: "ollama_error",
@@ -130,7 +131,7 @@ describe("AgentClient", () => {
 		it("handles a plain JSON error from before the stream started", async () => {
 			fetchMock.mockResolvedValue(jsonResponse({ ok: false, error: "MCP down" }, 502));
 
-			await expect(client.runStream(request, { onEvent: jest.fn() })).resolves.toEqual({
+			await expect(client.runStream(request, { onEvent: vi.fn() })).resolves.toEqual({
 				ok: false,
 				status: 502,
 				error: "MCP down",
@@ -141,7 +142,7 @@ describe("AgentClient", () => {
 		it("reports a stream that ends without a result as 502", async () => {
 			fetchMock.mockResolvedValue(ndjsonResponse([{ type: "delta", content: "Hi" }]));
 
-			await expect(client.runStream(request, { onEvent: jest.fn() })).resolves.toMatchObject({
+			await expect(client.runStream(request, { onEvent: vi.fn() })).resolves.toMatchObject({
 				ok: false,
 				status: 502,
 			});

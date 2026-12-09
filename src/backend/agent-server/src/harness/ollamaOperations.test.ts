@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { getTelemetry, setTelemetry } from "../telemetry";
 import {
 	buildTitlePrompt,
@@ -10,7 +11,7 @@ import {
 
 describe("ollamaOperations", () => {
 	it("takes the context window chat requests ask for, or Ollama's default, capped at what the model supports", async () => {
-		const showing = (result: unknown) => ({ showModel: jest.fn(async () => result) }) as never;
+		const showing = (result: unknown) => ({ showModel: vi.fn(async () => result) }) as never;
 		const supporting = (contextLength?: number) => showing({ ok: true, info: { contextLength } });
 
 		await expect(contextWindow(supporting(131072), "m", 8192)).resolves.toBe(8192);
@@ -21,7 +22,7 @@ describe("ollamaOperations", () => {
 	});
 
 	it("says a model reads images only if it has the vision capability, or Ollama does not say", async () => {
-		const showing = (result: unknown) => ({ showModel: jest.fn(async () => result) }) as never;
+		const showing = (result: unknown) => ({ showModel: vi.fn(async () => result) }) as never;
 		const withCapabilities = (capabilities?: string[]) => showing({ ok: true, info: { capabilities } });
 
 		await expect(canReadImages(withCapabilities(["completion", "vision"]), "m")).resolves.toBe(true);
@@ -32,19 +33,19 @@ describe("ollamaOperations", () => {
 
 	it("lists models with the details /api/show adds, keeping models it could not show", async () => {
 		const ollama = {
-			listModels: jest.fn(async () => ({
+			listModels: vi.fn(async () => ({
 				ok: true as const,
 				models: [{ name: "a", parameterSize: "1.2B" }, { name: "b" }],
 			})),
-			showModel: jest.fn(async (name: string) =>
+			showModel: vi.fn(async (name: string) =>
 				name === "a"
 					? { ok: true as const, info: { contextLength: 131072, capabilities: ["completion"] } }
 					: { ok: false as const, error: "ollama_error", status: 404 },
 			),
-			generate: jest.fn(),
+			generate: vi.fn(),
 		};
 		const original = getTelemetry();
-		const warn = jest.fn();
+		const warn = vi.fn();
 		setTelemetry({ ...original, logger: { ...original.logger, warn } });
 
 		try {
@@ -69,15 +70,15 @@ describe("ollamaOperations", () => {
 			old: undefined,
 		};
 		const ollama = {
-			listModels: jest.fn(async () => ({
+			listModels: vi.fn(async () => ({
 				ok: true as const,
 				models: Object.keys(capabilities).map((name) => ({ name })),
 			})),
-			showModel: jest.fn(async (name: string) => ({
+			showModel: vi.fn(async (name: string) => ({
 				ok: true as const,
 				info: { capabilities: capabilities[name] },
 			})),
-			generate: jest.fn(),
+			generate: vi.fn(),
 		};
 
 		const models = await listModels(ollama);
@@ -87,9 +88,9 @@ describe("ollamaOperations", () => {
 
 	it("maps Ollama failures to AgentErrors, defaulting to 502", async () => {
 		const failing = {
-			listModels: jest.fn(async () => ({ ok: false as const, error: "ollama_error", status: 500, body: "x" })),
-			showModel: jest.fn(),
-			generate: jest.fn(async () => ({ ok: false as const, error: "fetch failed" })),
+			listModels: vi.fn(async () => ({ ok: false as const, error: "ollama_error", status: 500, body: "x" })),
+			showModel: vi.fn(),
+			generate: vi.fn(async () => ({ ok: false as const, error: "fetch failed" })),
 		};
 
 		await expect(listModels(failing)).rejects.toMatchObject({ statusCode: 500, message: "ollama_error" });
@@ -102,9 +103,9 @@ describe("ollamaOperations", () => {
 
 	it("generates plain text", async () => {
 		const ollama = {
-			listModels: jest.fn(),
-			showModel: jest.fn(),
-			generate: jest.fn(async () => ({ ok: true as const, response: "hi" })),
+			listModels: vi.fn(),
+			showModel: vi.fn(),
+			generate: vi.fn(async () => ({ ok: true as const, response: "hi" })),
 		};
 		await expect(generateText(ollama, "m", "say hi")).resolves.toBe("hi");
 		expect(ollama.generate).toHaveBeenCalledWith("say hi", "m", undefined);
@@ -115,9 +116,9 @@ describe("ollamaOperations", () => {
 
 	it("wraps the prompt for titles and trims the result", async () => {
 		const ollama = {
-			listModels: jest.fn(),
-			showModel: jest.fn(),
-			generate: jest.fn(async () => ({ ok: true as const, response: "  Cat Facts \n" })),
+			listModels: vi.fn(),
+			showModel: vi.fn(),
+			generate: vi.fn(async () => ({ ok: true as const, response: "  Cat Facts \n" })),
 		};
 
 		await expect(generateTitle(ollama, "m", "Tell me about cats")).resolves.toBe("Cat Facts");
@@ -127,9 +128,9 @@ describe("ollamaOperations", () => {
 
 	it("sends the chat model options with title requests, so Ollama does not reload the model", async () => {
 		const ollama = {
-			listModels: jest.fn(),
-			showModel: jest.fn(),
-			generate: jest.fn(async () => ({ ok: true as const, response: "Cat Facts" })),
+			listModels: vi.fn(),
+			showModel: vi.fn(),
+			generate: vi.fn(async () => ({ ok: true as const, response: "Cat Facts" })),
 		};
 
 		await generateTitle(ollama, "m", "Tell me about cats", { num_ctx: 8192 });
