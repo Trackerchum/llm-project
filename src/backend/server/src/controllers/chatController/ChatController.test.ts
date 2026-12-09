@@ -8,8 +8,10 @@ const mockGetHistory = jest.fn();
 const mockSaveHistory = jest.fn();
 const mockGetImages = jest.fn();
 const mockSaveImages = jest.fn();
+const mockSaveArchive = jest.fn();
 
 jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
+	saveUserChatArchive: (...args: unknown[]) => mockSaveArchive(...args),
 	getUserChatHistoryById: (...args: unknown[]) => mockGetHistory(...args),
 	saveUserChatHistory: (...args: unknown[]) => mockSaveHistory(...args),
 	getUserChatImages: (...args: unknown[]) => mockGetImages(...args),
@@ -69,6 +71,7 @@ describe("ChatController", () => {
 		mockSaveHistory.mockReset();
 		mockGetImages.mockReset();
 		mockSaveImages.mockReset();
+		mockSaveArchive.mockReset();
 		Object.values(redisClient).forEach((mock) => mock.mockReset());
 		// Like Redis: a hash that does not exist reads as empty.
 		redisClient.hashGetAll.mockResolvedValue({});
@@ -116,6 +119,94 @@ describe("ChatController", () => {
 			name: "Greeting",
 			messages: agentMessages,
 		});
+	});
+
+	it("archives the messages a compressed chat replaced, then saves the chat from its summary", async () => {
+		const existing = {
+			id: "chat-1",
+			name: "Long chat",
+			messages: [
+				{ role: "system", content: "sys" },
+				{ role: "user", content: "earlier", imageIds: ["img-1"] },
+				{ role: "assistant", content: "answer" },
+			],
+		};
+		mockGetHistory.mockResolvedValue(existing);
+		mockGetImages.mockResolvedValue({});
+		const compacted = [
+			{ role: "system", content: "sys" },
+			{ role: "system", content: "Summary of the conversation so far: ..." },
+			{ role: "user", content: "more" },
+			{ role: "assistant", content: "again" },
+		];
+		agentClient.run.mockResolvedValue({
+			ok: true,
+			data: {
+				ok: true,
+				response: "again",
+				messages: compacted,
+				compression: { summary: "The user asked earlier.", compressedMessages: 2 },
+			},
+		});
+
+		const { status, body } = await chat({ prompt: "more", chatId: "chat-1", model: "llama" });
+
+		expect(status).toBe(200);
+		expect(body.compression).toEqual({ compressedAt: expect.any(String), summary: "The user asked earlier." });
+		expect(mockSaveArchive).toHaveBeenCalledWith(mongoClient, "user-1", "chat-1", {
+			compressedAt: body.compression.compressedAt,
+			summary: "The user asked earlier.",
+			messages: existing.messages,
+		});
+		expect(mockSaveHistory).toHaveBeenCalledWith(mongoClient, "user-1", {
+			id: "chat-1",
+			name: "Long chat",
+			messages: compacted,
+		});
+		// Archived first, so a failure in between never loses a message.
+		expect(mockSaveArchive.mock.invocationCallOrder[0]).toBeLessThan(mockSaveHistory.mock.invocationCallOrder[0]);
+	});
+
+	it("sends the agent how full the chat was, and saves and returns how full it is now", async () => {
+		const usage = (tokens: number, messages: number) => ({
+			model: "llama",
+			tokens,
+			messages,
+			contextWindow: 8192,
+			compressAt: 0.6,
+			estimated: false,
+		});
+		const existing = {
+			id: "chat-1",
+			name: "Chat",
+			messages: [
+				{ role: "system", content: "sys" },
+				{ role: "user", content: "hi" },
+				{ role: "assistant", content: "hello" },
+			],
+			contextUsage: usage(900, 3),
+		};
+		mockGetHistory.mockResolvedValue(existing);
+		const messages = [
+			...existing.messages,
+			{ role: "user", content: "more" },
+			{ role: "assistant", content: "again" },
+		];
+		agentClient.run.mockResolvedValue({
+			ok: true,
+			data: { ok: true, response: "again", messages, contextUsage: usage(1400, 5) },
+		});
+
+		const { body } = await chat({ prompt: "more", chatId: "chat-1", model: "llama" });
+
+		expect(agentClient.run.mock.calls[0][0]).toMatchObject({ contextUsage: usage(900, 3) });
+		expect(mockSaveHistory).toHaveBeenCalledWith(mongoClient, "user-1", {
+			id: "chat-1",
+			name: "Chat",
+			messages,
+			contextUsage: usage(1400, 5),
+		});
+		expect(body.contextUsage).toEqual(usage(1400, 5));
 	});
 
 	it("continues an existing chat without renaming it", async () => {

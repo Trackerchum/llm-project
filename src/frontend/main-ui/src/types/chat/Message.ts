@@ -4,10 +4,24 @@
  */
 type MessageImage = { kind: "local"; url: string } | { kind: "saved"; imageId: string };
 
-interface Message {
+/** Something said in a chat, by the user or the assistant. */
+interface ChatMessage {
 	host: "user" | "assistant";
 	text: string;
 	images?: MessageImage[];
 }
 
-export { type Message, type MessageImage };
+/**
+ * Where a chat filled the model's context window and was compressed: the messages before it were replaced by
+ * `summary` for the model. Shown as a marker between them and the messages after.
+ */
+interface CompressionMarker {
+	host: "compression";
+	summary: string;
+	/** ISO 8601. */
+	compressedAt: string;
+}
+
+type Message = ChatMessage | CompressionMarker;
+
+export { type ChatMessage, type CompressionMarker, type Message, type MessageImage };

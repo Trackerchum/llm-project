@@ -1,3 +1,4 @@
+import { ContextUsage } from "../types/chat";
 import { Client } from "./Client";
 import { FetcherResponse } from "./fetcher";
 import { readServerSentEvents } from "./readServerSentEvents";
@@ -24,6 +25,12 @@ export type StreamPromptHandlers = {
 	onWebSearchResult?: (sources: Array<{ title: string; url: string }>) => void;
 	/** A new chat has been named, usually before the answer is complete. The final result carries the name too. */
 	onName?: (name: string) => void;
+	/**
+	 * The chat has filled the model's context window: its earlier messages are being summarised ("started"), have
+	 * been ("finished", the result then carries `compression`), or could not be ("failed", the answer goes ahead with
+	 * the whole chat, and the model may not see its start).
+	 */
+	onContextCompression?: (phase: "started" | "finished" | "failed") => void;
 };
 
 export type StreamPromptResult =
@@ -48,31 +55,51 @@ const toErrorMessage = (error: unknown): string => {
 	return String(error);
 };
 
+export type SavedMessage = {
+	role: "system" | "user" | "assistant" | "tool";
+	content: string;
+	/** Images attached to a user message, fetched with `getChatImage`. */
+	imageIds?: string[];
+	tool_name?: string;
+	tool_calls?: unknown[];
+};
+
+/** When a chat filled the model's context window and its messages so far were replaced by a summary. */
+export type ChatCompression = {
+	/** ISO 8601. */
+	compressedAt: string;
+	summary: string;
+};
+
+export type SavedChat = {
+	id: string;
+	name: string;
+	/** What the model goes on from: since the chat was last compressed, the system prompt and the summary first. */
+	messages: SavedMessage[];
+	/** The messages each compression replaced, oldest first. Missing if the chat was never compressed. */
+	archived?: Array<ChatCompression & { messages: SavedMessage[] }>;
+	/** How full the context window was after the chat's last reply. Missing for chats answered before it was kept. */
+	contextUsage?: ContextUsage;
+	tools?: unknown[];
+};
+
 export type ChatHistoriesResponse = {
 	ok: true;
 	/** True when nobody is signed in: the chats belong to this browser session and are only kept for a while. */
 	anonymous: boolean;
 	/** Only set for a signed-in user. */
 	userId?: string;
-	chatHistories: Array<{
-		id: string;
-		name: string;
-		messages: Array<{
-			role: "system" | "user" | "assistant" | "tool";
-			content: string;
-			/** Images attached to a user message, fetched with `getChatImage`. */
-			imageIds?: string[];
-			tool_name?: string;
-			tool_calls?: unknown[];
-		}>;
-		tools?: unknown[];
-	}>;
+	chatHistories: SavedChat[];
 };
 
 export type SubmitPromptResponse = {
 	response: string;
 	chatId: string;
 	name: string;
+	/** Set when the chat was compressed before this answer: the marker goes before the message answered. */
+	compression?: ChatCompression;
+	/** How full the context window is now, answer included. */
+	contextUsage?: ContextUsage;
 };
 
 export type DeleteChatHistoryResponse = {
@@ -174,6 +201,9 @@ export class ChatClient {
 						break;
 					case "name":
 						handlers.onName?.(payload.name);
+						break;
+					case "context_compression":
+						handlers.onContextCompression?.(payload.phase);
 						break;
 					case "done":
 						result = { ok: true, data: payload as SubmitPromptResponse };

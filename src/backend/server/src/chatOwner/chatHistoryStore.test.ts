@@ -2,9 +2,11 @@ import { createAnonymousChatHistoryStore, moveAnonymousChatsToUser } from "./cha
 
 const mockSaveUserChatHistory = jest.fn();
 const mockSaveUserChatImages = jest.fn();
+const mockSaveUserChatArchive = jest.fn();
 jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
 	saveUserChatHistory: (...args: unknown[]) => mockSaveUserChatHistory(...args),
 	saveUserChatImages: (...args: unknown[]) => mockSaveUserChatImages(...args),
+	saveUserChatArchive: (...args: unknown[]) => mockSaveUserChatArchive(...args),
 }));
 
 const redisClient = {
@@ -20,6 +22,11 @@ const redisClient = {
 };
 const chat = (id: string) => ({ id, name: id, messages: [] as unknown[] });
 const stored = (id: string, createdAt: number) => JSON.stringify({ createdAt, chat: chat(id) });
+const segment = (compressedAt: string) => ({
+	compressedAt,
+	summary: `Summary at ${compressedAt}`,
+	messages: [{ role: "user" as const, content: "Earlier question" }],
+});
 
 beforeEach(() => {
 	Object.values(redisClient).forEach((mock) => mock.mockReset());
@@ -27,6 +34,7 @@ beforeEach(() => {
 	redisClient.hashGetAll.mockResolvedValue({});
 	mockSaveUserChatHistory.mockReset();
 	mockSaveUserChatImages.mockReset();
+	mockSaveUserChatArchive.mockReset();
 });
 
 describe("moveAnonymousChatsToUser", () => {
@@ -59,8 +67,31 @@ describe("moveAnonymousChatsToUser", () => {
 		);
 		expect(redisClient.delete.mock.calls).toEqual([
 			["anonymous-chat-images:session:a"],
+			["anonymous-chat-archives:session:a"],
 			["anonymous-chat-images:session:b"],
+			["anonymous-chat-archives:session:b"],
 		]);
+	});
+
+	it("moves each chat's archive, oldest segment first, before the chat", async () => {
+		redisClient.hashTakeAll.mockResolvedValue({ a: stored("a", 1) });
+		const first = segment("2026-12-01T10:00:00.000Z");
+		const second = segment("2026-12-02T10:00:00.000Z");
+		redisClient.hashGetAll.mockImplementation(async (key: string) =>
+			key === "anonymous-chat-archives:session:a"
+				? { [second.compressedAt]: JSON.stringify(second), [first.compressedAt]: JSON.stringify(first) }
+				: {},
+		);
+
+		await moveAnonymousChatsToUser(clients, "session", "user-1", 60);
+
+		expect(mockSaveUserChatArchive.mock.calls).toEqual([
+			[mongoClient, "user-1", "a", first],
+			[mongoClient, "user-1", "a", second],
+		]);
+		expect(mockSaveUserChatArchive.mock.invocationCallOrder[1]).toBeLessThan(
+			mockSaveUserChatHistory.mock.invocationCallOrder[0],
+		);
 	});
 
 	it("does nothing for a session with no chats", async () => {
@@ -79,11 +110,16 @@ describe("moveAnonymousChatsToUser", () => {
 			["anonymous-chat-histories:session", "b", stored("b", 2), 60],
 			["anonymous-chat-histories:session", "c", stored("c", 3), 60],
 		]);
-		// The images of the chats put back are kept, and live as long as their chats.
-		expect(redisClient.delete.mock.calls).toEqual([["anonymous-chat-images:session:a"]]);
+		// The images and archives of the chats put back are kept, and live as long as their chats.
+		expect(redisClient.delete.mock.calls).toEqual([
+			["anonymous-chat-images:session:a"],
+			["anonymous-chat-archives:session:a"],
+		]);
 		expect(redisClient.expire.mock.calls).toEqual([
 			["anonymous-chat-images:session:b", 60],
+			["anonymous-chat-archives:session:b", 60],
 			["anonymous-chat-images:session:c", 60],
+			["anonymous-chat-archives:session:c", 60],
 		]);
 	});
 });
@@ -102,7 +138,9 @@ describe("createAnonymousChatHistoryStore", () => {
 		expect(redisClient.expire.mock.calls).toEqual([
 			["anonymous-chat-histories:session", 60],
 			["anonymous-chat-images:session:a", 60],
+			["anonymous-chat-archives:session:a", 60],
 			["anonymous-chat-images:session:b", 60],
+			["anonymous-chat-archives:session:b", 60],
 		]);
 	});
 
@@ -113,10 +151,30 @@ describe("createAnonymousChatHistoryStore", () => {
 		expect(redisClient.expire).not.toHaveBeenCalled();
 	});
 
-	it("deletes a single chat, with its images", async () => {
+	it("deletes a single chat, with its images and archive", async () => {
 		await store.delete("a");
 		expect(redisClient.hashDelete).toHaveBeenCalledWith("anonymous-chat-histories:session", "a");
 		expect(redisClient.delete).toHaveBeenCalledWith("anonymous-chat-images:session:a");
+		expect(redisClient.delete).toHaveBeenCalledWith("anonymous-chat-archives:session:a");
+	});
+
+	it("keeps a chat's archive in a hash of its own, read back oldest first, skipping unreadable segments", async () => {
+		const first = segment("2026-12-01T10:00:00.000Z");
+		const second = segment("2026-12-02T10:00:00.000Z");
+		await store.archive("a", first);
+		expect(redisClient.hashSetWithExpiry).toHaveBeenCalledWith(
+			"anonymous-chat-archives:session:a",
+			first.compressedAt,
+			JSON.stringify(first),
+			60,
+		);
+
+		redisClient.hashGetAll.mockImplementation(async (key: string) =>
+			key === "anonymous-chat-archives:session:a"
+				? { two: JSON.stringify(second), broken: "{not json", one: JSON.stringify(first) }
+				: {},
+		);
+		expect(await store.getArchives(["a", "b"])).toEqual({ a: [first, second] });
 	});
 
 	it("keeps a chat's images in a hash of their own that expires with the session's chats", async () => {

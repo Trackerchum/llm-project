@@ -1,7 +1,25 @@
 import { getTelemetry, setTelemetry } from "../telemetry";
-import { buildTitlePrompt, canReadImages, generateText, generateTitle, listModels } from "./ollamaOperations";
+import {
+	buildTitlePrompt,
+	canReadImages,
+	contextWindow,
+	generateText,
+	generateTitle,
+	listModels,
+} from "./ollamaOperations";
 
 describe("ollamaOperations", () => {
+	it("takes the context window chat requests ask for, or Ollama's default, capped at what the model supports", async () => {
+		const showing = (result: unknown) => ({ showModel: jest.fn(async () => result) }) as never;
+		const supporting = (contextLength?: number) => showing({ ok: true, info: { contextLength } });
+
+		await expect(contextWindow(supporting(131072), "m", 8192)).resolves.toBe(8192);
+		await expect(contextWindow(supporting(131072), "m")).resolves.toBe(4096);
+		await expect(contextWindow(supporting(2048), "m", 8192)).resolves.toBe(2048);
+		await expect(contextWindow(supporting(undefined), "m", 8192)).resolves.toBe(8192);
+		await expect(contextWindow(showing({ ok: false, error: "down" }), "m", 8192)).resolves.toBe(8192);
+	});
+
 	it("says a model reads images only if it has the vision capability, or Ollama does not say", async () => {
 		const showing = (result: unknown) => ({ showModel: jest.fn(async () => result) }) as never;
 		const withCapabilities = (capabilities?: string[]) => showing({ ok: true, info: { capabilities } });

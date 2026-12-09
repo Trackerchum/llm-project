@@ -5,7 +5,15 @@ import { AgentError } from "./AgentError";
 import { createDeltaGate, TurnStream } from "./deltaGate";
 import { parsePseudoToolCallFromContent } from "./pseudoToolCalls";
 
-type AssistantTurn = { content: string; toolCalls: ToolCall[] };
+type AssistantTurn = {
+	content: string;
+	toolCalls: ToolCall[];
+	/**
+	 * The tokens the conversation took up by the end of the turn, as the model counted them: the last request's
+	 * prompt and its reply. Undefined if Ollama did not say.
+	 */
+	tokens?: number;
+};
 
 type RequestAssistantTurnArgs = {
 	ollama: Pick<OllamaClient, "chat">;
@@ -40,6 +48,8 @@ const requestAssistantTurn = async ({
 }: RequestAssistantTurnArgs): Promise<AssistantTurn> => {
 	const gate = stream ? createDeltaGate(stream) : undefined;
 
+	let tokens: number | undefined;
+
 	const chat = async (actionName: string): Promise<OllamaChatMessage> => {
 		const response = await measure(actionName, () =>
 			ollama.chat(
@@ -51,17 +61,19 @@ const requestAssistantTurn = async ({
 		if (response.ok === false) {
 			throw new AgentError(response.statusCode, response.error, { body: response.body });
 		}
+		const { prompt_eval_count: promptTokens, eval_count: replyTokens } = response.response;
+		tokens = promptTokens ? promptTokens + (replyTokens ?? 0) : undefined;
 		return response.response.message;
 	};
 
 	/** The reply is final: release held text (if it was the answer) or retract it (if it was a tool call). */
-	const settle = (turn: AssistantTurn): AssistantTurn => {
+	const settle = (turn: Omit<AssistantTurn, "tokens">): AssistantTurn => {
 		if (turn.toolCalls.length) {
 			gate?.discard();
 		} else {
 			gate?.flush();
 		}
-		return turn;
+		return { ...turn, ...(tokens !== undefined ? { tokens } : {}) };
 	};
 
 	const message = await chat("Ollama chat");

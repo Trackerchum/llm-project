@@ -230,6 +230,14 @@
 		}
 	}
 
+	&__footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-1) var(--space-4);
+	}
+
 	&__disclaimer {
 		color: var(--color-text-subtle);
 		font-size: var(--text-xs);

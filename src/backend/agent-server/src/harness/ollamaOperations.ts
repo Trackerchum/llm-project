@@ -47,6 +47,23 @@ const canReadImages = async (ollama: Pick<OllamaOps, "showModel">, model: string
 	return shown.info.capabilities.includes("vision");
 };
 
+/** The context window Ollama uses when a request does not set `num_ctx` (since Ollama 0.6). */
+const OLLAMA_DEFAULT_NUM_CTX = 4096;
+
+/**
+ * The context window a model runs with, in tokens: `numCtx` (what chat requests ask for), or Ollama's default, but
+ * never more than the model supports.
+ */
+const contextWindow = async (
+	ollama: Pick<OllamaOps, "showModel">,
+	model: string,
+	numCtx: number = OLLAMA_DEFAULT_NUM_CTX,
+): Promise<number> => {
+	const shown = await measure("Ollama show model", () => ollama.showModel(model));
+	const supported = shown.ok ? shown.info.contextLength : undefined;
+	return supported ? Math.min(numCtx, supported) : numCtx;
+};
+
 /**
  * `modelOptions` should match the ones chat requests use: a different `num_ctx` makes Ollama unload and reload the
  * model, which for a large model can take minutes.
@@ -85,4 +102,4 @@ const generateTitle = async (
 	return result.response.trim();
 };
 
-export { listModels, canReadImages, generateText, generateTitle, buildTitlePrompt, type OllamaOps };
+export { listModels, canReadImages, contextWindow, generateText, generateTitle, buildTitlePrompt, type OllamaOps };

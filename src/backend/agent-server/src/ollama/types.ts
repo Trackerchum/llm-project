@@ -21,6 +21,10 @@ type OllamaChatSuccess = {
 		model: string;
 		created_at: string;
 		message: OllamaChatMessage;
+		/** How many tokens the prompt took up: the messages, tool definitions and chat template. */
+		prompt_eval_count?: number;
+		/** How many tokens the reply took up. */
+		eval_count?: number;
 	};
 };
 

@@ -51,4 +51,28 @@ describe("ChatClient.streamPrompt", () => {
 		expect(order).toEqual(["name", "delta"]);
 		expect(result).toEqual({ ok: true, data: done });
 	});
+
+	it("reports the chat being compressed, and where, before and with the answer", async () => {
+		const compression = { compressedAt: "2026-12-08T14:32:00.000Z", summary: "Earlier, the user asked..." };
+		const done = { ok: true, response: "Mars is red.", chatId: "chat-1", name: "Planets", compression };
+		mockFetcher.mockResolvedValue({
+			isError: false,
+			headers: new Headers(),
+			data: eventStream([
+				{ event: "context_compression", data: { type: "context_compression", phase: "started" } },
+				{ event: "context_compression", data: { type: "context_compression", phase: "finished" } },
+				{ event: "delta", data: { type: "delta", content: "Mars is red." } },
+				{ event: "done", data: done },
+			]),
+		});
+		const onContextCompression = jest.fn();
+
+		const result = await new ChatClient().streamPrompt(
+			{ prompt: "And Mars?", chatId: "chat-1", model: "llama" },
+			{ ...handlers(), onContextCompression },
+		);
+
+		expect(onContextCompression.mock.calls).toEqual([["started"], ["finished"]]);
+		expect(result).toEqual({ ok: true, data: done });
+	});
 });

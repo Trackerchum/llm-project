@@ -1,6 +1,7 @@
 import { Message } from "../contracts";
 import { RetrievedContext, WebRetriever } from "../rag";
 import { AgentError } from "./AgentError";
+import { estimateTokens } from "./compressContext";
 import { McpToolbox } from "./mcpToolbox";
 import { runAgent } from "./runAgent";
 import { SYSTEM_PROMPT } from "./systemPrompt";
@@ -622,6 +623,109 @@ describe("runAgent", () => {
 				images: ["aW1n"],
 			});
 			expect(result.messages[1]).toEqual(earlier);
+		});
+	});
+	describe("when the conversation fills the context window", () => {
+		// About 1,700 tokens with the system prompt: summarised in one request at a 4,096 token window.
+		const longHistory: Message[] = Array.from({ length: 6 }, (_, turn): Message[] => [
+			{ role: "user", content: `Question ${turn} `.padEnd(400, "q") },
+			{ role: "assistant", content: `Answer ${turn} `.padEnd(400, "a") },
+		]).flat();
+
+		it("summarises the earlier messages before answering, and reports the compression", async () => {
+			const ollama = makeOllama(assistant({ content: "A summary." }), assistant({ content: "Hello!" }));
+			const onEvent = jest.fn();
+
+			const result = await runAgent(
+				{ model: "m", messages: [...longHistory, userMessage] },
+				{ ollama, contextWindow: async () => 4096, compressContextAt: 0.3 },
+				{ onEvent },
+			);
+
+			expect(result.compression).toEqual({ summary: "A summary.", compressedMessages: longHistory.length });
+			expect(result.messages).toEqual([
+				{ role: "system", content: SYSTEM_PROMPT },
+				{ role: "system", content: expect.stringContaining("A summary.") },
+				userMessage,
+				{ role: "assistant", content: "Hello!" },
+			]);
+			// The model answers from the summary, not the whole conversation.
+			expect(ollama.chat.mock.calls[1][0].messages).not.toContainEqual(longHistory[0]);
+			expect(onEvent).toHaveBeenCalledWith({ type: "context_compression", phase: "started" });
+		});
+
+		it("reports how much of the context window the conversation fills, as the model counted it", async () => {
+			const counted = assistant({ content: "Hello!" });
+			const ollama = makeOllama({
+				...counted,
+				response: { ...counted.response, prompt_eval_count: 900, eval_count: 20 },
+			});
+
+			const result = await runAgent(
+				{ model: "m", messages: [userMessage] },
+				{ ollama, contextWindow: async () => 8192 },
+			);
+
+			expect(result.contextUsage).toEqual({
+				model: "m",
+				tokens: 920,
+				messages: 3,
+				contextWindow: 8192,
+				compressAt: 0.6,
+				estimated: false,
+			});
+		});
+
+		it("estimates how much it fills if the model doesn't say", async () => {
+			const ollama = makeOllama(assistant({ content: "Hello!" }));
+
+			const result = await runAgent(
+				{ model: "m", messages: [userMessage] },
+				{ ollama, contextWindow: async () => 8192 },
+			);
+
+			expect(result.contextUsage).toMatchObject({ estimated: true, tokens: estimateTokens(result.messages) });
+		});
+
+		it("compresses by the model's count from the previous run, if it was the same model", async () => {
+			const history: Message[] = [
+				{ role: "system", content: SYSTEM_PROMPT },
+				{ role: "user", content: "Tell me about Mars." },
+				{ role: "assistant", content: "Mars is the fourth planet." },
+			];
+			const contextUsage = {
+				model: "m",
+				tokens: 3000,
+				messages: history.length,
+				contextWindow: 4096,
+				compressAt: 0.6,
+				estimated: false,
+			};
+			const deps = { contextWindow: async () => 4096 };
+
+			const sameModel = makeOllama(assistant({ content: "A summary." }), assistant({ content: "Hello!" }));
+			const compressed = await runAgent(
+				{ model: "m", messages: [...history, userMessage], contextUsage },
+				{ ...deps, ollama: sameModel },
+			);
+			expect(compressed.compression).toBeDefined();
+
+			const otherModel = makeOllama(assistant({ content: "Hello!" }));
+			const left = await runAgent(
+				{ model: "m", messages: [...history, userMessage], contextUsage: { ...contextUsage, model: "other" } },
+				{ ...deps, ollama: otherModel },
+			);
+			expect(left).not.toHaveProperty("compression");
+		});
+
+		it("leaves the conversation alone without a context window to measure it against", async () => {
+			const ollama = makeOllama(assistant({ content: "Hello!" }));
+
+			const result = await runAgent({ model: "m", messages: [...longHistory, userMessage] }, { ollama });
+
+			expect(result).not.toHaveProperty("compression");
+			expect(result).not.toHaveProperty("contextUsage");
+			expect(result.messages).toHaveLength(longHistory.length + 3);
 		});
 	});
 });

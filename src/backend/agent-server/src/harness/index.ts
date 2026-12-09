@@ -1,5 +1,5 @@
 import { AgentError } from "./AgentError";
-import { canReadImages, generateText, generateTitle, listModels, OllamaOps } from "./ollamaOperations";
+import { canReadImages, contextWindow, generateText, generateTitle, listModels, OllamaOps } from "./ollamaOperations";
 import { runAgent, RunAgentDeps, RunAgentOptions } from "./runAgent";
 
 export {
@@ -7,6 +7,7 @@ export {
 	runAgent,
 	listModels,
 	canReadImages,
+	contextWindow,
 	generateText,
 	generateTitle,
 	type RunAgentDeps,

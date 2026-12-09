@@ -14,11 +14,20 @@ export class ChatHistoryController extends BaseController {
 				const chatHistories = await measure("getChatHistories", () => chatHistoryStore.list(), {
 					owner: owner.kind,
 				});
+				// The messages of chats compressed to fit the model's context window are kept apart from them; the UI
+				// shows them before the chat's own.
+				const archives = await measure(
+					"getChatArchives",
+					() => chatHistoryStore.getArchives(chatHistories.map((chat) => chat.id)),
+					{ owner: owner.kind },
+				);
 				return res.json({
 					ok: true,
 					anonymous: owner.kind === "anonymous",
 					...(owner.kind === "user" ? { userId: owner.userId } : {}),
-					chatHistories,
+					chatHistories: chatHistories.map((chat) =>
+						archives[chat.id] ? { ...chat, archived: archives[chat.id] } : chat,
+					),
 				});
 			} catch (error) {
 				return res.status(500).json({
