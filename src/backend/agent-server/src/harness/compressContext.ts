@@ -12,6 +12,16 @@ import { showRecord } from "./webSearch/searchRecords";
 const CHARS_PER_TOKEN = 3.5;
 
 /**
+ * Runs of hexadecimal digits (and hyphens) with a digit in them: numbers, hashes, GUIDs. Tokenizers split these
+ * finely, some into a token a digit: a GUID takes about a token a character, against 4.5 or more characters a token
+ * for English words. Tool results are often made of them.
+ */
+const DIGIT_RUN = /[0-9A-Fa-f-]*[0-9][0-9A-Fa-f-]*/g;
+
+/** How finely runs with digits in them are taken to be split. */
+const DIGIT_RUN_CHARS_PER_TOKEN = 1;
+
+/**
  * What an image is assumed to take up. It varies a lot between vision models (a few hundred tokens to a few
  * thousand), and Ollama doesn't say, so this is a middling guess.
  */
@@ -19,6 +29,12 @@ const TOKENS_PER_IMAGE = 768;
 
 /** Each message's role and formatting take a few tokens of their own. */
 const TOKENS_PER_MESSAGE = 4;
+
+/**
+ * Chat templates wrap a tool result in more than an ordinary message: models were measured adding 10 to 15 tokens
+ * around even a one-character result.
+ */
+const TOKENS_PER_TOOL_RESULT = 10;
 
 /**
  * The conversation is compressed when it would fill more than this share of the context window. The rest is kept for
@@ -55,19 +71,39 @@ const textOf = (message: Message): string => {
 	if (message.role === "assistant" && message.tool_calls?.length) {
 		return message.content + JSON.stringify(message.tool_calls);
 	}
+	if (message.role === "tool") {
+		return message.tool_name + message.content;
+	}
 	return message.content;
 };
 
-/** Roughly how many tokens a conversation takes up in the model's context window. */
+/** Roughly how many tokens a text takes up: numbers, hashes and GUIDs at about a token a character, the rest less. */
+const textTokens = (text: string): number => {
+	let digitRunChars = 0;
+	for (const [run] of text.matchAll(DIGIT_RUN)) {
+		digitRunChars += run.length;
+	}
+	return Math.ceil(digitRunChars / DIGIT_RUN_CHARS_PER_TOKEN + (text.length - digitRunChars) / CHARS_PER_TOKEN);
+};
+
+/** The tokens a message takes up beyond its text: its formatting, and any images. */
+const overheadTokens = (message: Message): number => {
+	switch (message.role) {
+		case "user":
+			return TOKENS_PER_MESSAGE + (message.images?.length ?? 0) * TOKENS_PER_IMAGE;
+		case "tool":
+			return TOKENS_PER_MESSAGE + TOKENS_PER_TOOL_RESULT;
+		default:
+			return TOKENS_PER_MESSAGE;
+	}
+};
+
+/**
+ * Roughly how many tokens a conversation takes up in the model's context window. Meant to err high, so the
+ * conversation is compressed a little early rather than overflowing.
+ */
 const estimateTokens = (messages: Message[]): number =>
-	messages.reduce(
-		(total, message) =>
-			total +
-			TOKENS_PER_MESSAGE +
-			Math.ceil(textOf(message).length / CHARS_PER_TOKEN) +
-			(message.role === "user" ? (message.images?.length ?? 0) * TOKENS_PER_IMAGE : 0),
-		0,
-	);
+	messages.reduce((total, message) => total + overheadTokens(message) + textTokens(textOf(message)), 0);
 
 /** The tokens the first `messages` messages of a conversation took up, as the model counted them. */
 type MeasuredTokens = { tokens: number; messages: number };
@@ -263,4 +299,5 @@ export {
 	SUMMARY_PREFIX,
 	DEFAULT_COMPRESS_AT,
 	TOKENS_PER_IMAGE,
+	TOKENS_PER_TOOL_RESULT,
 };
