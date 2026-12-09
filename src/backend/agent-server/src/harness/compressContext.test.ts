@@ -7,6 +7,7 @@ import {
 	isSummary,
 	SUMMARY_PREFIX,
 	TOKENS_PER_IMAGE,
+	TOKENS_PER_TOOL_RESULT,
 } from "./compressContext";
 
 const reply = (content: string) => ({
@@ -25,11 +26,33 @@ const conversation = (turns: number, size = 350): Message[] =>
 	]).flat();
 
 describe("compressContext", () => {
-	it("estimates tokens from characters, plus a share for each image", () => {
+	it("estimates tokens from characters, plus a share for each message and image", () => {
 		const text: Message = { role: "user", content: "x".repeat(350) };
 		const withImages: Message = { ...text, images: ["a", "b"] };
 		expect(estimateTokens([text])).toBe(104);
 		expect(estimateTokens([withImages])).toBe(104 + 2 * TOKENS_PER_IMAGE);
+	});
+
+	it("counts numbers, hashes and GUIDs at a token a character", () => {
+		const guid: Message = { role: "user", content: "3f2a9c4e-7b1d-4e8a-9c0f-5d6e7a8b9c01" };
+		// "20-" at a token a character, the other 13 characters at 3.5 a token.
+		const walk: Message = { role: "user", content: "a 20-minute walk" };
+		// Hexadecimal letters without a digit are ordinary text.
+		const words: Message = { role: "user", content: "a decaf coffee" };
+		expect(estimateTokens([guid])).toBe(4 + 36);
+		expect(estimateTokens([walk])).toBe(4 + Math.ceil(3 + 13 / 3.5));
+		expect(estimateTokens([words])).toBe(4 + Math.ceil(14 / 3.5));
+	});
+
+	it("counts a tool result's name and the tokens its template adds", () => {
+		const result: Message = { role: "tool", tool_name: "getDate", content: "x".repeat(343) };
+		expect(estimateTokens([result])).toBe(104 + TOKENS_PER_TOOL_RESULT);
+	});
+
+	it("counts an assistant message's tool calls", () => {
+		const calls = [{ id: "call", function: { name: "getDate", arguments: { timezone: "UTC" } } }];
+		const call: Message = { role: "assistant", content: "", tool_calls: calls };
+		expect(estimateTokens([call])).toBe(4 + Math.ceil(JSON.stringify(calls).length / 3.5));
 	});
 
 	it("leaves a conversation that fits alone", async () => {

@@ -90,8 +90,9 @@ evalite.each(modelVariants)("Context compression: keeps what matters", {
 });
 
 /**
- * The agent decides when to compress from an estimate of the conversation's tokens (characters / 3.5, plus a few per
- * message), because Ollama has no tokenizer endpoint. This compares the estimate with the model's own count of the
+ * The agent decides when to compress from an estimate of the conversation's tokens (characters / 3.5, numbers and
+ * GUIDs at a token a character, plus a few per message and more per tool result), because Ollama has no tokenizer
+ * endpoint. This compares the estimate with the model's own count of the
  * same messages. The estimate is meant to err high, so compression comes a little early rather than too late.
  */
 type TokenCase = { name: string; messages: Message[] };
