@@ -5,7 +5,7 @@ import { ChatCompression, ModelDetails, SavedChat, SavedMessage } from "../../fe
 import "./ChatPage.scss";
 import { useAuth, useNotifications } from "../../globalProvider";
 import LoadingText from "../../components/loadingText";
-import { ChatHistory, Message } from "../../types/chat";
+import { ChatHistory, ContextUsage, Message } from "../../types/chat";
 import Sidebar from "../../components/sidebar";
 import Button from "../../components/button";
 import Icon from "../../components/icon";
@@ -15,6 +15,7 @@ import { maxImagesPerMessage, PreparedImage, prepareImage } from "../../helpers/
 import { isPdf, preparePdf } from "../../helpers/preparePdf";
 import Composer, { Attachment } from "./composer";
 import CompressionMarker from "./compressionMarker";
+import ContextMeter, { ContextWarning } from "./contextMeter";
 import MessageImages from "./messageImages";
 import MessageText from "./messageText";
 
@@ -220,6 +221,7 @@ const ChatPage = () => {
 						id: chatHistory.id,
 						name: chatHistory.name,
 						messages: toDisplayedMessages(chatHistory),
+						...(chatHistory.contextUsage ? { contextUsage: chatHistory.contextUsage } : {}),
 					}));
 					// The remembered chat may belong to someone else (after signing in or out) or be gone.
 					const rememberedChatId = window.localStorage.getItem("activeChatId");
@@ -269,6 +271,8 @@ const ChatPage = () => {
 		newChatId?: string;
 		/** The chat was compressed before this message: mark where, before the message it answers. */
 		compression?: ChatCompression;
+		/** How full the context window is after this message. */
+		contextUsage?: ContextUsage;
 	}): ChatHistory[] => {
 		return params.previousState.map((chatHistory) => {
 			if (chatHistory.id !== params.chatId) {
@@ -288,6 +292,7 @@ const ChatPage = () => {
 				id: params.newChatId ? params.newChatId : chatHistory.id,
 				name: params.name ?? chatHistory.name,
 				messages: [...messages, params.newMessage],
+				contextUsage: params.contextUsage ?? chatHistory.contextUsage,
 			};
 		});
 	};
@@ -496,6 +501,7 @@ const ChatPage = () => {
 						newChatId: result.data.chatId,
 						name: result.data.name,
 						compression: result.data.compression,
+						contextUsage: result.data.contextUsage,
 					}),
 				);
 				// Follow the chat to its saved id, unless the user has moved on to another chat meanwhile.
@@ -838,6 +844,11 @@ const ChatPage = () => {
 									</button>
 								</div>
 							)}
+							<ContextWarning
+								key={activeChat?.id}
+								usage={activeChat?.contextUsage}
+								onStartNewChat={startNewChat}
+							/>
 							<Composer
 								value={promptText}
 								onChange={setPromptText}
@@ -853,7 +864,12 @@ const ChatPage = () => {
 								onRemoveAttachment={removeImage}
 								isAddingFiles={filesBeingAdded > 0}
 							/>
-							<p className="chatPanel__disclaimer">AI can make mistakes. Check anything important.</p>
+							<div className="chatPanel__footer">
+								<p className="chatPanel__disclaimer">AI can make mistakes. Check anything important.</p>
+								{activeChat?.contextUsage && (
+									<ContextMeter usage={activeChat.contextUsage} selectedModel={selectedModel} />
+								)}
+							</div>
 						</div>
 					</div>
 				)}

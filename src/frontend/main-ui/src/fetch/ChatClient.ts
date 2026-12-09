@@ -1,3 +1,4 @@
+import { ContextUsage } from "../types/chat";
 import { Client } from "./Client";
 import { FetcherResponse } from "./fetcher";
 import { readServerSentEvents } from "./readServerSentEvents";
@@ -77,6 +78,8 @@ export type SavedChat = {
 	messages: SavedMessage[];
 	/** The messages each compression replaced, oldest first. Missing if the chat was never compressed. */
 	archived?: Array<ChatCompression & { messages: SavedMessage[] }>;
+	/** How full the context window was after the chat's last reply. Missing for chats answered before it was kept. */
+	contextUsage?: ContextUsage;
 	tools?: unknown[];
 };
 
@@ -95,6 +98,8 @@ export type SubmitPromptResponse = {
 	name: string;
 	/** Set when the chat was compressed before this answer: the marker goes before the message answered. */
 	compression?: ChatCompression;
+	/** How full the context window is now, answer included. */
+	contextUsage?: ContextUsage;
 };
 
 export type DeleteChatHistoryResponse = {
