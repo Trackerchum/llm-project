@@ -1,7 +1,8 @@
 # REMOVE PORTS FOR STAING/PRODUCTION
 services:
   dependencies:
-    image: node:22.0.0-alpine
+    # 22.12 or later: npm skips optional packages whose engines don't match, such as Vite's native bundler for Linux.
+    image: node:22.23.5-alpine
     working_dir: /app
     restart: "no"
     command: >
