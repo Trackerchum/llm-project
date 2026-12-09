@@ -1,8 +1,15 @@
-import { AgentRunProgressEvent, AgentRunRequest, AgentRunSuccess, McpServerConfig, Message } from "../contracts";
+import {
+	AgentRunProgressEvent,
+	AgentRunRequest,
+	AgentRunSuccess,
+	ContextUsage,
+	McpServerConfig,
+	Message,
+} from "../contracts";
 import { mcpToOllamaTools, OllamaClient, OllamaModelOptions } from "../ollama";
 import { WebRetriever } from "../rag";
 import { AgentError } from "./AgentError";
-import { compressContext } from "./compressContext";
+import { compressContext, DEFAULT_COMPRESS_AT, estimateTokens } from "./compressContext";
 import { TurnStream } from "./deltaGate";
 import { createMcpToolbox, emptyToolbox, McpToolbox } from "./mcpToolbox";
 import { requestAssistantTurn } from "./requestAssistantTurn";
@@ -31,7 +38,8 @@ type RunAgentDeps = {
 	canReadImages?: (model: string) => Promise<boolean>;
 	/**
 	 * The model's context window, in tokens. With it, a conversation that would fill too much of it is summarised
-	 * before the model answers (see compressContext). Without it, conversations are never compressed.
+	 * before the model answers (see compressContext), and the run reports how much of it the conversation fills.
+	 * Without it, conversations are never compressed.
 	 */
 	contextWindow?: (model: string) => Promise<number>;
 	/** The share of the context window a conversation may fill before it is compressed. Defaults to 0.6. */
@@ -106,14 +114,19 @@ const runAgent = async (
 	};
 
 	// A conversation too long for the model's context window is summarised first, keeping the system prompt and the
-	// question as they are.
-	const { messages, compression } = deps.contextWindow
+	// question as they are. How long it is comes from the model's count of it in the previous run, if that was with
+	// the same model (each model counts tokens its own way).
+	const contextWindow = deps.contextWindow ? await deps.contextWindow(request.model) : undefined;
+	const compressAt = deps.compressContextAt ?? DEFAULT_COMPRESS_AT;
+	const previousUsage = request.contextUsage?.model === request.model ? request.contextUsage : undefined;
+	const { messages, compression } = contextWindow
 		? await compressContext({
 				ollama,
 				model: request.model,
 				messages: ensureSystemPrompt(request.messages),
-				contextWindow: await deps.contextWindow(request.model),
-				compressAt: deps.compressContextAt,
+				contextWindow,
+				compressAt,
+				measured: previousUsage && { tokens: previousUsage.tokens, messages: previousUsage.messages },
 				modelOptions,
 				onEvent,
 				signal,
@@ -153,7 +166,8 @@ const runAgent = async (
 			messages[questionIndex] = { role: "user", content: webSearch.augmentedQuestion, ...questionImages };
 		}
 
-		const finish = (answer: string): AgentRunSuccess => {
+		/** `tokens` is the model's count of the conversation by the end of the run, if it gave one. */
+		const finish = (answer: string, tokens: number | undefined): AgentRunSuccess => {
 			const sourceList = webSearch ? formatSourceList(webSearch.context.sources) : "";
 			if (sourceList) {
 				stream?.delta(sourceList);
@@ -172,7 +186,23 @@ const runAgent = async (
 				};
 			}
 			messages.push({ role: "assistant", content: response });
-			return { ok: true, response, messages, ...(compression ? { compression } : {}) };
+			const contextUsage: ContextUsage | undefined = contextWindow
+				? {
+						model: request.model,
+						tokens: tokens ?? estimateTokens(messages),
+						messages: messages.length,
+						contextWindow,
+						compressAt,
+						estimated: tokens === undefined,
+					}
+				: undefined;
+			return {
+				ok: true,
+				response,
+				messages,
+				...(compression ? { compression } : {}),
+				...(contextUsage ? { contextUsage } : {}),
+			};
 		};
 
 		let toolsWithdrawn = false;
@@ -191,7 +221,7 @@ const runAgent = async (
 			});
 
 			if (!turn.toolCalls.length || toolsWithdrawn) {
-				return finish(turn.content);
+				return finish(turn.content, turn.tokens);
 			}
 
 			messages.push({ role: "assistant", content: turn.content, tool_calls: turn.toolCalls });

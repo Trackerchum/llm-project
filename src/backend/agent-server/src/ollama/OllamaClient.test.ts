@@ -154,7 +154,7 @@ describe("OllamaClient", () => {
 		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ model: "m", stream: false });
 	});
 
-	it("streams chat replies when given onDelta, and reassembles them", async () => {
+	it("streams chat replies when given onDelta, and reassembles them with the token counts", async () => {
 		const toolCall = { id: "1", function: { name: "getDate", arguments: {} } };
 		const lines = [
 			{ model: "m", created_at: "t0", message: { role: "assistant", content: "Hel" }, done: false },
@@ -165,7 +165,14 @@ describe("OllamaClient", () => {
 				message: { role: "assistant", content: "", tool_calls: [toolCall] },
 				done: false,
 			},
-			{ model: "m", created_at: "t3", message: { role: "assistant", content: "" }, done: true },
+			{
+				model: "m",
+				created_at: "t3",
+				message: { role: "assistant", content: "" },
+				done: true,
+				prompt_eval_count: 120,
+				eval_count: 8,
+			},
 		];
 		// Split mid-line to check that lines are reassembled across chunks.
 		const text = lines.map((line) => JSON.stringify(line)).join("\n") + "\n";
@@ -190,6 +197,8 @@ describe("OllamaClient", () => {
 				model: "m",
 				created_at: "t0",
 				message: { role: "assistant", content: "Hello", tool_calls: [toolCall] },
+				prompt_eval_count: 120,
+				eval_count: 8,
 			},
 		});
 	});

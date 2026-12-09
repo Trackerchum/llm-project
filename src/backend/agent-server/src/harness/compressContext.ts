@@ -69,6 +69,19 @@ const estimateTokens = (messages: Message[]): number =>
 		0,
 	);
 
+/** The tokens the first `messages` messages of a conversation took up, as the model counted them. */
+type MeasuredTokens = { tokens: number; messages: number };
+
+/**
+ * Roughly how many tokens a conversation takes up. The part of it the model has already counted (`measured`) is taken
+ * at the model's count, which also covers the tool definitions; only the rest (usually just the new message) is
+ * estimated.
+ */
+const conversationTokens = (messages: Message[], measured?: MeasuredTokens): number =>
+	measured && measured.messages > 0 && measured.messages <= messages.length
+		? measured.tokens + estimateTokens(messages.slice(measured.messages))
+		: estimateTokens(messages);
+
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** A message as the summariser is shown it. Images can't be summarised, so they are only mentioned. */
@@ -178,6 +191,8 @@ type CompressContextArgs = SummariseArgs & {
 	contextWindow: number;
 	/** The share of the context window the conversation may fill before it is compressed. */
 	compressAt?: number;
+	/** What the model counted of the conversation in the previous run, if known. */
+	measured?: MeasuredTokens;
 	onEvent?: (event: AgentRunProgressEvent) => void;
 };
 
@@ -193,6 +208,7 @@ const compressContext = async ({
 	messages,
 	contextWindow,
 	compressAt = DEFAULT_COMPRESS_AT,
+	measured,
 	onEvent,
 	...summariseArgs
 }: CompressContextArgs): Promise<{ messages: Message[]; compression?: ContextCompression }> => {
@@ -202,7 +218,7 @@ const compressContext = async ({
 	if (systemPrompt?.role !== "system" || questionIndex <= 1) {
 		return { messages };
 	}
-	const estimate = estimateTokens(messages);
+	const estimate = conversationTokens(messages, measured);
 	if (estimate <= contextWindow * compressAt) {
 		return { messages };
 	}
@@ -210,6 +226,7 @@ const compressContext = async ({
 	const earlier = messages.slice(1, questionIndex);
 	log.info("Compressing conversation", {
 		estimated_tokens: estimate,
+		measured_by_model: measured !== undefined,
 		context_window: contextWindow,
 		compressed_messages: earlier.length,
 	});
@@ -238,4 +255,12 @@ const compressContext = async ({
 	}
 };
 
-export { compressContext, estimateTokens, isSummary, SUMMARY_PREFIX, DEFAULT_COMPRESS_AT, TOKENS_PER_IMAGE };
+export {
+	compressContext,
+	conversationTokens,
+	estimateTokens,
+	isSummary,
+	SUMMARY_PREFIX,
+	DEFAULT_COMPRESS_AT,
+	TOKENS_PER_IMAGE,
+};

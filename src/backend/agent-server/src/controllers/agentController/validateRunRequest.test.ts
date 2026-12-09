@@ -44,6 +44,21 @@ describe("validateRunRequest", () => {
 		expect(errorOf({ ...valid, webSearch: "sometimes" })).toBe("webSearch must be one of auto, always, off.");
 	});
 
+	it("accepts the context usage of the previous run and rejects a malformed one", () => {
+		const contextUsage = {
+			model: "m",
+			tokens: 1200,
+			messages: 3,
+			contextWindow: 8192,
+			compressAt: 0.6,
+			estimated: false,
+		};
+		expect(validateRunRequest({ ...valid, contextUsage })).toMatchObject({ ok: true, value: { contextUsage } });
+		for (const bad of [{ ...contextUsage, tokens: -1 }, { ...contextUsage, messages: "3" }, "full"]) {
+			expect(errorOf({ ...valid, contextUsage: bad })).toBe("contextUsage is invalid.");
+		}
+	});
+
 	it("accepts every message shape and MCP servers", () => {
 		const result = validateRunRequest({
 			model: "m",

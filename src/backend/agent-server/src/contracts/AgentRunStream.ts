@@ -1,4 +1,4 @@
-import { ContextCompression } from "./AgentRun";
+import { ContextCompression, ContextUsage } from "./AgentRun";
 import { Message } from "./Message";
 
 /**
@@ -34,7 +34,13 @@ type AgentRunStreamEvent =
 	 */
 	| { type: "context_compression"; phase: "started" | "finished" | "failed" }
 	/** The run finished. `response` is the final answer and is authoritative over the deltas. */
-	| { type: "done"; response: string; messages: Message[]; compression?: ContextCompression }
+	| {
+			type: "done";
+			response: string;
+			messages: Message[];
+			compression?: ContextCompression;
+			contextUsage?: ContextUsage;
+	  }
 	/** The run failed after streaming had started. `statusCode` is what /agent/run would have answered with. */
 	| { type: "error"; statusCode: number; error: string; details?: unknown };
 

@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { AgentRunRequest, McpServerConfig, Message, ToolCall, WebSearchMode, WebSearchRecord } from "../../contracts";
+import {
+	AgentRunRequest,
+	ContextUsage,
+	McpServerConfig,
+	Message,
+	ToolCall,
+	WebSearchMode,
+	WebSearchRecord,
+} from "../../contracts";
 
 const WEB_SEARCH_MODES: WebSearchMode[] = ["auto", "always", "off"];
 
@@ -31,6 +39,17 @@ const isWebSearchRecord = (value: unknown): value is WebSearchRecord =>
 	value.passages.every(
 		(passage) => isRecord(passage) && typeof passage.sourceId === "number" && typeof passage.text === "string",
 	);
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+const isContextUsage = (value: unknown): value is ContextUsage =>
+	isRecord(value) &&
+	typeof value.model === "string" &&
+	isCount(value.tokens) &&
+	isCount(value.messages) &&
+	isCount(value.contextWindow) &&
+	typeof value.compressAt === "number" &&
+	typeof value.estimated === "boolean";
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -139,7 +158,7 @@ const validateRunRequest = (
 		return { ok: false, error: "Invalid request body." };
 	}
 
-	const { model, messages, mcpServers, webSearch } = body;
+	const { model, messages, mcpServers, webSearch, contextUsage } = body;
 
 	if (typeof model !== "string" || !model.trim()) {
 		return { ok: false, error: "Error, model must be a non-empty string." };
@@ -167,6 +186,10 @@ const validateRunRequest = (
 		return { ok: false, error: `webSearch must be one of ${WEB_SEARCH_MODES.join(", ")}.` };
 	}
 
+	if (contextUsage !== undefined && !isContextUsage(contextUsage)) {
+		return { ok: false, error: "contextUsage is invalid." };
+	}
+
 	return {
 		ok: true,
 		value: {
@@ -174,6 +197,7 @@ const validateRunRequest = (
 			messages: (messages as Message[]).map(withToolCallIds),
 			mcpServers: mcpServers as McpServerConfig[] | undefined,
 			...(webSearch !== undefined ? { webSearch: webSearch as WebSearchMode } : {}),
+			...(contextUsage !== undefined ? { contextUsage: contextUsage as ContextUsage } : {}),
 		},
 	};
 };

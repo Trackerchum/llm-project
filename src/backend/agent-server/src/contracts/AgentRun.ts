@@ -17,6 +17,12 @@ type AgentRunRequest = {
 	 * the agent has no search engine configured.
 	 */
 	webSearch?: WebSearchMode;
+	/**
+	 * The `contextUsage` the previous run reported for this conversation. The agent then measures the conversation
+	 * from the model's own count of it rather than an estimate, when deciding whether to compress it. Ignored if it
+	 * was measured with another model.
+	 */
+	contextUsage?: ContextUsage;
 };
 
 /**
@@ -43,6 +49,30 @@ type AgentRunSuccess = {
 	 * and what the run added: the caller should keep the messages it sent, as the earlier part of the conversation.
 	 */
 	compression?: ContextCompression;
+	/**
+	 * How much of the model's context window the conversation fills now, answer included. Set when the agent knows the
+	 * model's context window.
+	 */
+	contextUsage?: ContextUsage;
+};
+
+/** How much of a model's context window a conversation fills. */
+type ContextUsage = {
+	/** The model it was measured with. */
+	model: string;
+	/** The tokens the conversation takes up. */
+	tokens: number;
+	/** How many messages of the transcript `tokens` covers (from the start). */
+	messages: number;
+	/** The model's context window, in tokens. */
+	contextWindow: number;
+	/** The share of the context window at which the conversation is compressed before the model answers. */
+	compressAt: number;
+	/**
+	 * True if `tokens` is an estimate from the length of the messages, because the model did not report its count.
+	 * Otherwise it is the model's count for the run's last request, plus the answer.
+	 */
+	estimated: boolean;
 };
 
 /** How the conversation was compressed to fit the context window. */
@@ -60,5 +90,6 @@ export {
 	type AgentRunSuccess,
 	type AgentRunResponse,
 	type ContextCompression,
+	type ContextUsage,
 	type WebSearchMode,
 };

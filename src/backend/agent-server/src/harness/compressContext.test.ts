@@ -1,5 +1,12 @@
 import { Message } from "../contracts";
-import { compressContext, estimateTokens, isSummary, SUMMARY_PREFIX, TOKENS_PER_IMAGE } from "./compressContext";
+import {
+	compressContext,
+	conversationTokens,
+	estimateTokens,
+	isSummary,
+	SUMMARY_PREFIX,
+	TOKENS_PER_IMAGE,
+} from "./compressContext";
 
 const reply = (content: string) => ({
 	ok: true as const,
@@ -116,6 +123,33 @@ describe("compressContext", () => {
 
 		expect(result).toEqual({ messages });
 		expect(onEvent).toHaveBeenLastCalledWith({ type: "context_compression", phase: "failed" });
+	});
+
+	it("goes by the model's count of the conversation so far, estimating only what came after it", async () => {
+		const short = [system, ...conversation(2), question];
+		const compressing = { chat: jest.fn().mockResolvedValue(reply("A summary.")) };
+		const counted = await compressContext({
+			ollama: compressing,
+			model: "m",
+			messages: short,
+			contextWindow: 8192,
+			measured: { tokens: 7000, messages: short.length - 1 },
+		});
+		expect(counted.compression).toBeDefined();
+
+		const long = [system, ...conversation(10), question];
+		const leaving = { chat: jest.fn() };
+		const measured = { tokens: 500, messages: long.length - 1 };
+		expect(conversationTokens(long, measured)).toBe(500 + estimateTokens([question]));
+		await expect(
+			compressContext({ ollama: leaving, model: "m", messages: long, contextWindow: 2048, measured }),
+		).resolves.toEqual({ messages: long });
+		expect(leaving.chat).not.toHaveBeenCalled();
+	});
+
+	it("estimates the whole conversation if the count was of more messages than it has", () => {
+		const messages = [system, question];
+		expect(conversationTokens(messages, { tokens: 9000, messages: 5 })).toBe(estimateTokens(messages));
 	});
 
 	it("doesn't compress a first message, however long", async () => {

@@ -29,6 +29,10 @@ type OllamaChatChunk = {
 	message?: OllamaChatMessage;
 	done?: boolean;
 	error?: string;
+	/** Sent with the last chunk. */
+	prompt_eval_count?: number;
+	/** Sent with the last chunk. */
+	eval_count?: number;
 };
 
 /** fetch rejects with a TypeError whose `cause` holds the socket error (e.g. ECONNREFUSED). */
@@ -104,6 +108,8 @@ const readChatStream = async (
 	let content = "";
 	const toolCalls: ToolCall[] = [];
 	let streamError: string | undefined;
+	let promptEvalCount: number | undefined;
+	let evalCount: number | undefined;
 
 	await readNdjson(body, (value) => {
 		const chunk = value as OllamaChatChunk;
@@ -119,6 +125,8 @@ const readChatStream = async (
 			onDelta(piece);
 		}
 		toolCalls.push(...(chunk.message?.tool_calls ?? []));
+		promptEvalCount = chunk.prompt_eval_count ?? promptEvalCount;
+		evalCount = chunk.eval_count ?? evalCount;
 	});
 
 	if (streamError !== undefined) {
@@ -131,6 +139,8 @@ const readChatStream = async (
 			model,
 			created_at: createdAt,
 			message: { role: "assistant", content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
+			...(promptEvalCount !== undefined ? { prompt_eval_count: promptEvalCount } : {}),
+			...(evalCount !== undefined ? { eval_count: evalCount } : {}),
 		},
 	};
 };
