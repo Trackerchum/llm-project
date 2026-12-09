@@ -167,6 +167,48 @@ describe("ChatController", () => {
 		expect(mockSaveArchive.mock.invocationCallOrder[0]).toBeLessThan(mockSaveHistory.mock.invocationCallOrder[0]);
 	});
 
+	it("sends the agent how full the chat was, and saves and returns how full it is now", async () => {
+		const usage = (tokens: number, messages: number) => ({
+			model: "llama",
+			tokens,
+			messages,
+			contextWindow: 8192,
+			compressAt: 0.6,
+			estimated: false,
+		});
+		const existing = {
+			id: "chat-1",
+			name: "Chat",
+			messages: [
+				{ role: "system", content: "sys" },
+				{ role: "user", content: "hi" },
+				{ role: "assistant", content: "hello" },
+			],
+			contextUsage: usage(900, 3),
+		};
+		mockGetHistory.mockResolvedValue(existing);
+		const messages = [
+			...existing.messages,
+			{ role: "user", content: "more" },
+			{ role: "assistant", content: "again" },
+		];
+		agentClient.run.mockResolvedValue({
+			ok: true,
+			data: { ok: true, response: "again", messages, contextUsage: usage(1400, 5) },
+		});
+
+		const { body } = await chat({ prompt: "more", chatId: "chat-1", model: "llama" });
+
+		expect(agentClient.run.mock.calls[0][0]).toMatchObject({ contextUsage: usage(900, 3) });
+		expect(mockSaveHistory).toHaveBeenCalledWith(mongoClient, "user-1", {
+			id: "chat-1",
+			name: "Chat",
+			messages,
+			contextUsage: usage(1400, 5),
+		});
+		expect(body.contextUsage).toEqual(usage(1400, 5));
+	});
+
 	it("continues an existing chat without renaming it", async () => {
 		const existing = {
 			id: "chat-1",

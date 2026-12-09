@@ -121,6 +121,8 @@ export class ChatController extends BaseController {
 				{ role: "user" as const, content: prompt, ...(images.length > 0 ? { images } : {}) },
 			],
 			mcpServers: getMcpServers(),
+			// How full the chat was after its last reply, as the model counted it.
+			...(activeChatHistory?.contextUsage ? { contextUsage: activeChatHistory.contextUsage } : {}),
 		};
 
 		if (isCancelled()) {
@@ -195,10 +197,12 @@ export class ChatController extends BaseController {
 			);
 		}
 
+		const { contextUsage } = run.data;
 		const chatHistory = {
 			id: savedChatId,
 			name: chatName,
 			messages: transcript.messages,
+			...(contextUsage ? { contextUsage } : {}),
 		};
 
 		await chatHistoryStore.save(chatHistory);
@@ -210,6 +214,8 @@ export class ChatController extends BaseController {
 			name: chatName,
 			// The UI marks where the chat was compressed.
 			...(compression ? { compression } : {}),
+			// The UI shows how full the context window is, and warns before the chat is compressed.
+			...(contextUsage ? { contextUsage } : {}),
 			// For debugging only. Allowlist dev so any other/unset NODE_ENV (prod, staging) never exposes it.
 			...(IS_DEV ? { chatHistory } : {}),
 		};
