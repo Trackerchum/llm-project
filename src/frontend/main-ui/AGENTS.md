@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents working on the React frontend. The [repository's AGENTS.md](../../../AGENTS.md) still applies: branches, worktrees, commits and the CI checks are covered there.
 
-The app is Create React App (React 19, TypeScript, React Router 7, Sass). Run it with `npm run dev` from the repository root (the whole stack, http://localhost) or `npm start -w main-ui` (the UI alone on http://localhost:3000, with no backend behind it).
+The app is built with Vite (React 19, TypeScript, React Router 7, Sass); `vite.config.ts` holds the dev server, build and test settings. Run it with `npm run dev` from the repository root (the whole stack, http://localhost) or `npm start -w main-ui` (the UI alone on http://localhost:3000, with no backend behind it).
 
 ## Layout of the code
 
@@ -10,7 +10,7 @@ The app is Create React App (React 19, TypeScript, React Router 7, Sass). Run it
 - `src/router/router.tsx` lists the routes. A route that needs the whole viewport (the chat page) sets `handle: { fullBleed: true }`: the layout then drops the centred container and the footer, and the page fills the space under the header and scrolls inside itself.
 - `src/pages/<name>Page/` holds one folder per route; `src/components/<name>/` holds shared components. Each folder has the component, its `.scss` and an `index.tsx` that re-exports it.
 - `src/styles/` holds the design system: `_tokens.scss` (colours, spacing, radii, shadows, type), `_breakpoints.scss` (media query mixins), `_mixins.scss` (shared snippets such as `visually-hidden` and `focus-ring`) and `_base.scss` (element defaults). `src/index.scss` loads them once.
-- `src/helpers/theme.ts` reads, stores and applies the light/dark theme; `public/index.html` applies it before React starts so the page never flashes the wrong theme. Keep the two in step (storage key and `theme-color` values).
+- `src/helpers/theme.ts` reads, stores and applies the light/dark theme; `index.html` applies it before React starts so the page never flashes the wrong theme. Keep the two in step (storage key and `theme-color` values).
 - `src/hooks/` holds shared hooks: `useDocumentTitle` and `useMediaQuery`.
 
 ## Styling
@@ -67,4 +67,4 @@ Aim for WCAG 2.2 AA. In practice:
 
 ## Tests
 
-Tests use Jest and React Testing Library (`npm test -w main-ui -- --watchAll=false`). Query by role and accessible name (`getByRole("button", { name: "Send" })`) so the tests also check the accessible names. jsdom has no `matchMedia` or Cookie Store API: code that uses them must cope with them missing, and `App.test.tsx` shows how to stub the cookie store.
+Tests use Vitest with jsdom and React Testing Library (`npm test -w main-ui`, or `npm run test:watch -w main-ui`). Import `describe`, `it`, `expect` and `vi` from `vitest`: there are no globals. Query by role and accessible name (`getByRole("button", { name: "Send" })`) so the tests also check the accessible names. jsdom has no `matchMedia`, Cookie Store API or Popover API: code that uses them must cope with them missing, and `App.test.tsx` shows how to stub the cookie store. jsdom does hide a closed popover, so `ModelInfo.test.tsx` shows one by removing its `popover` attribute.

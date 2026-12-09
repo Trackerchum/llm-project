@@ -1,10 +1,11 @@
-// Loaded on demand by preparePdf: PDF.js is large, and Jest can't load its ES modules.
+// Loaded on demand by preparePdf: PDF.js is large.
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { canvasToImage, createCanvas, maxDimension } from "./prepareImage";
 import type { PreparedPdf } from "./preparePdf";
 
-// PDF.js parses PDFs in a web worker. Webpack copies the worker file into the build and gives its URL.
-GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+// PDF.js parses PDFs in a web worker. Vite copies the worker file into the build and gives its URL.
+GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const describeError = (error: unknown): Error => {
 	const name = error instanceof Error ? error.name : "";

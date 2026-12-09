@@ -21,9 +21,6 @@ jobs:
         name: Typecheck, lint & build
         runs-on: ubuntu-latest
         timeout-minutes: 15
-        env:
-            # CRA treats ESLint warnings as build errors when CI is set.
-            CI: true
         steps:
             - uses: actions/checkout@v4
 
@@ -56,4 +53,4 @@ jobs:
 
             - name: Frontend tests
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-              run: npm test -w main-ui -- --watchAll=false
+              run: npm test -w main-ui

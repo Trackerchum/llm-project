@@ -23,7 +23,7 @@ const LoginPage = () => {
 	const userClient = new Client("/api/user");
 
 	const updateUser = (propName: keyof User, newValue: string) => {
-		let newUser: User = { ...localUser };
+		const newUser: User = { ...localUser };
 		newUser[propName] = newValue.trim();
 		setLocalUser(newUser);
 	};

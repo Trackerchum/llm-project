@@ -1,7 +1,7 @@
 export type Theme = "light" | "dark";
 
 /**
- * Where the user's choice is kept. public/index.html reads the same key to apply the theme before React starts, so
+ * Where the user's choice is kept. index.html reads the same key to apply the theme before React starts, so
  * change both together.
  */
 export const themeStorageKey = "theme";

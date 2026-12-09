@@ -19,7 +19,7 @@ export class Client {
 
 	async post<ExpectedReturn>(
 		url: string,
-		body: Record<string, any>,
+		body: object,
 		options: RequestInit = {},
 	): Promise<FetcherResponse<ExpectedReturn>> {
 		const path = new URL(this.baseUrl + url, window.location.origin);

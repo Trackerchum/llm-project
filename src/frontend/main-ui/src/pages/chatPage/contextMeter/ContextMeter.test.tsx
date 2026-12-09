@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextUsage } from "../../../types/chat";
@@ -46,12 +47,12 @@ describe("ContextMeter", () => {
 
 describe("ContextWarning", () => {
 	it("says nothing while there is room", () => {
-		render(<ContextWarning usage={usage(2000)} onStartNewChat={jest.fn()} />);
+		render(<ContextWarning usage={usage(2000)} onStartNewChat={vi.fn()} />);
 		expect(screen.getByRole("status")).toBeEmptyDOMElement();
 	});
 
 	it("warns as the chat fills, and offers a new chat", async () => {
-		const onStartNewChat = jest.fn();
+		const onStartNewChat = vi.fn();
 		render(<ContextWarning usage={usage(5000)} onStartNewChat={onStartNewChat} />);
 
 		expect(screen.getByRole("status")).toHaveTextContent(
@@ -62,20 +63,20 @@ describe("ContextWarning", () => {
 	});
 
 	it("says the next message will be summarised once it is full", () => {
-		render(<ContextWarning usage={usage(7000)} onStartNewChat={jest.fn()} />);
+		render(<ContextWarning usage={usage(7000)} onStartNewChat={vi.fn()} />);
 		expect(screen.getByRole("status")).toHaveTextContent("Your next message will summarise the earlier ones first");
 	});
 
 	it("stays dismissed until the chat moves on to the next level", async () => {
-		const { rerender } = render(<ContextWarning usage={usage(5000)} onStartNewChat={jest.fn()} />);
+		const { rerender } = render(<ContextWarning usage={usage(5000)} onStartNewChat={vi.fn()} />);
 
 		await userEvent.click(screen.getByRole("button", { name: "Dismiss context warning" }));
 		expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
-		rerender(<ContextWarning usage={usage(5500)} onStartNewChat={jest.fn()} />);
+		rerender(<ContextWarning usage={usage(5500)} onStartNewChat={vi.fn()} />);
 		expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
-		rerender(<ContextWarning usage={usage(6500)} onStartNewChat={jest.fn()} />);
+		rerender(<ContextWarning usage={usage(6500)} onStartNewChat={vi.fn()} />);
 		expect(screen.getByRole("status")).toHaveTextContent("filled the context window");
 	});
 });

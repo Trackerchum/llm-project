@@ -1,3 +1,4 @@
+import { beforeEach, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import App from "./App";
 import { GlobalProvider } from "../globalProvider";
@@ -10,9 +11,9 @@ beforeEach(() => {
 	Object.defineProperty(window, "cookieStore", {
 		configurable: true,
 		value: {
-			get: jest.fn().mockResolvedValue(null),
-			set: jest.fn().mockResolvedValue(undefined),
-			delete: jest.fn().mockResolvedValue(undefined),
+			get: vi.fn().mockResolvedValue(null),
+			set: vi.fn().mockResolvedValue(undefined),
+			delete: vi.fn().mockResolvedValue(undefined),
 		},
 	});
 });
@@ -31,8 +32,8 @@ test("renders the home page for a signed-out visitor", async () => {
 
 test("signs out and says so when an expired session cannot be refreshed", async () => {
 	const expiredUser = { id: "user-1", firstName: "Test", email: "test@test.com", token: makeToken(-60) };
-	window.cookieStore.get = jest.fn().mockResolvedValue({ name: userCookieKey, value: JSON.stringify(expiredUser) });
-	const fetchMock = jest
+	window.cookieStore.get = vi.fn().mockResolvedValue({ name: userCookieKey, value: JSON.stringify(expiredUser) });
+	const fetchMock = vi
 		.spyOn(window, "fetch")
 		.mockResolvedValue(new Response("Your session has expired. Please log in again.", { status: 401 }));
 

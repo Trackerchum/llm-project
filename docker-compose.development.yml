@@ -1,7 +1,8 @@
 # REMOVE PORTS FOR STAING/PRODUCTION
 services:
   dependencies:
-    image: node:22.0.0-alpine
+    # 22.12 or later: npm skips optional packages whose engines don't match, such as Vite's native bundler for Linux.
+    image: node:22.23.5-alpine
     working_dir: /app
     restart: "no"
     command: >
@@ -23,10 +24,9 @@ services:
       - .:/app
       - root_node_modules:/app/node_modules
     environment:
-      - REACT_APP_SERVICES_HOST=/api
       - NODE_ENV=development
+      # Vite polls for file changes (vite.config.ts), which don't reach the container from a host's bind mount.
       - CHOKIDAR_USEPOLLING=true
-      - WATCHPACK_POLLING=true
     depends_on:
       dependencies:
         condition: service_completed_successfully

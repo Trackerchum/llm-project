@@ -118,7 +118,7 @@ const fetcher = async <T>(
 	} else {
 		try {
 			error = await response.clone().json();
-		} catch (e) {
+		} catch {
 			error = await response.text();
 		}
 	}
