@@ -4,6 +4,9 @@
         "src/backend/*",
         "src/frontend/*"
     ],
+    "overrides": {
+        "underscore": "^1.13.8"
+    },
     "scripts": {
         "setup": "node scripts/setup.mjs",
         "dev": "node scripts/dev.mjs",
