@@ -17,21 +17,21 @@ Several agent sessions often work on this repository at the same time. A git che
 
 ## Checks to run before committing
 
-These match CI (`.github/workflows/ci.yml`). Run from the repository root with `CI=true` (CRA treats warnings as errors under CI):
+These match CI (`.github/workflows/ci.yml`). Run from the repository root:
 
 ```bash
 npm run typecheck
 npm run lint
 npm run prettier:check
 npm run build
-npm test -w main-ui -- --watchAll=false
+npm test -w main-ui
 ```
 
-Backend tests (Vitest) aren't in CI yet; run them per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`. Test files import `describe`, `it`, `expect` and `vi` from `vitest`; there are no globals.
+Backend tests (Vitest) aren't in CI yet; run them per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`. Frontend and backend test files alike import `describe`, `it`, `expect` and `vi` from `vitest`; there are no globals.
 
 When you change a prompt or an LLM step in the agent server (web search planning, tool calling, context compression), run the evals against Ollama as well (`npm run eval -w @untitled-llm-project/agent-server`, see the README's Evals section) and compare the scores with `main`.
 
 ## Dependencies
 
 - npm workspaces: install into a project with `npm install -w ./src/<path-to-project> <package>` from the root, and commit the updated `package-lock.json`.
-- The frontend is on Create React App, which pins ESLint 8 at the repository root. Don't add ESLint 9+ to any workspace until the frontend leaves CRA: npm cannot resolve it alongside ESLint 8.
+- Every workspace is on ESLint 8 with a flat config (`eslint.config.*`). Move them to a newer ESLint together: npm hoists one ESLint to the repository root.
