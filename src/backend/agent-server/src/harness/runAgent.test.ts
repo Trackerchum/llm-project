@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { Message } from "../contracts";
 import { RetrievedContext, WebRetriever } from "../rag";
 import { AgentError } from "./AgentError";
@@ -22,15 +23,15 @@ const toolCall = (name: string, args: Record<string, unknown> = {}) => ({
 });
 
 const makeOllama = (...responses: unknown[]) => {
-	const chat = jest.fn();
+	const chat = vi.fn();
 	responses.forEach((response) => chat.mockResolvedValueOnce(response));
 	return { chat };
 };
 
 const makeToolbox = (tools: string[], callTool?: McpToolbox["callTool"]): McpToolbox => ({
 	tools: tools.map((name) => ({ name, description: `${name} tool`, inputSchema: { type: "object" } })),
-	callTool: callTool ?? jest.fn(async (name: string) => ({ ok: true, content: `${name} result` })),
-	close: jest.fn(async () => {}),
+	callTool: callTool ?? vi.fn(async (name: string) => ({ ok: true, content: `${name} result` })),
+	close: vi.fn(async () => {}),
 });
 
 const userMessage: Message = { role: "user", content: "hi" };
@@ -212,23 +213,21 @@ describe("runAgent", () => {
 		/** Each reply's content is streamed word by word through onDelta, like the real client does. */
 		const makeStreamingOllama = (...replies: ModelMessage[]) => {
 			const queue = [...replies];
-			const chat = jest.fn(
-				async (_chat: unknown, _model: string, options?: { onDelta?: (s: string) => void }) => {
-					const reply = queue.shift()!;
-					for (const piece of (reply.content ?? "").split(/(?<= )/)) {
-						if (piece) {
-							options?.onDelta?.(piece);
-						}
+			const chat = vi.fn(async (_chat: unknown, _model: string, options?: { onDelta?: (s: string) => void }) => {
+				const reply = queue.shift()!;
+				for (const piece of (reply.content ?? "").split(/(?<= )/)) {
+					if (piece) {
+						options?.onDelta?.(piece);
 					}
-					return assistant(reply);
-				},
-			);
+				}
+				return assistant(reply);
+			});
 			return { chat };
 		};
 
 		it("streams the answer's text as it is generated", async () => {
 			const ollama = makeStreamingOllama({ content: "It is Monday." });
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			const result = await runAgent({ model: "m", messages: [userMessage] }, { ollama }, { onEvent });
 
@@ -246,7 +245,7 @@ describe("runAgent", () => {
 				{ content: "Monday" },
 			);
 			const toolbox = makeToolbox(["getDate"]);
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			await runAgent(
 				{ model: "m", messages: [userMessage], mcpServers },
@@ -271,7 +270,7 @@ describe("runAgent", () => {
 				{ content: "Monday" },
 			);
 			const toolbox = makeToolbox(["getDate"]);
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			await runAgent(
 				{ model: "m", messages: [userMessage], mcpServers },
@@ -288,7 +287,7 @@ describe("runAgent", () => {
 
 		it("streams a JSON answer once it is clear it is not a tool call", async () => {
 			const ollama = makeStreamingOllama({ content: '{"answer": 42}' });
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			await runAgent({ model: "m", messages: [userMessage] }, { ollama }, { onEvent });
 
@@ -297,7 +296,7 @@ describe("runAgent", () => {
 
 		it("does not stream a hallucinated tool call, only the recovered answer", async () => {
 			const ollama = makeStreamingOllama({ content: '{"name": "launchRocket"}' }, { content: "I cannot." });
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			await runAgent({ model: "m", messages: [userMessage] }, { ollama }, { onEvent });
 
@@ -319,7 +318,7 @@ describe("runAgent", () => {
 				runAgent(
 					{ model: "m", messages: [userMessage], mcpServers },
 					{ ollama, openToolbox: async () => toolbox },
-					{ onEvent: jest.fn(), signal: abortController.signal },
+					{ onEvent: vi.fn(), signal: abortController.signal },
 				),
 			).rejects.toThrow();
 			expect(ollama.chat).toHaveBeenCalledTimes(1);
@@ -350,7 +349,7 @@ describe("runAgent", () => {
 
 		it("sends the question's images to the model and keeps them in the transcript", async () => {
 			const ollama = makeOllama(assistant({ content: "42" }));
-			const canReadImages = jest.fn(async () => true);
+			const canReadImages = vi.fn(async () => true);
 
 			const result = await runAgent({ model: "m", messages: [withImage] }, { ollama, canReadImages });
 
@@ -360,7 +359,7 @@ describe("runAgent", () => {
 		});
 
 		it("does not ask whether the model reads images when there are none", async () => {
-			const canReadImages = jest.fn(async () => false);
+			const canReadImages = vi.fn(async () => false);
 
 			await runAgent(
 				{ model: "m", messages: [userMessage] },
@@ -372,7 +371,7 @@ describe("runAgent", () => {
 
 		it("fails with a 400 when the question has images and the model cannot read them", async () => {
 			const ollama = makeOllama();
-			const openToolbox = jest.fn();
+			const openToolbox = vi.fn();
 
 			await expect(
 				runAgent(
@@ -413,7 +412,7 @@ describe("runAgent", () => {
 		};
 		const plan = (search: boolean, queries: string[] = []) =>
 			assistant({ content: JSON.stringify({ search, queries }) });
-		const makeRetriever = (retrieve: WebRetriever["retrieve"] = jest.fn(async () => context)): WebRetriever => ({
+		const makeRetriever = (retrieve: WebRetriever["retrieve"] = vi.fn(async () => context)): WebRetriever => ({
 			retrieve,
 		});
 		/**
@@ -422,7 +421,7 @@ describe("runAgent", () => {
 		 */
 		const makeRecordingOllama = (...responses: ReturnType<typeof assistant>[]) => {
 			const requests: { messages: Message[]; options?: unknown }[] = [];
-			const chat = jest.fn(
+			const chat = vi.fn(
 				async (
 					request: { messages: Message[] },
 					_model: string,
@@ -445,7 +444,7 @@ describe("runAgent", () => {
 				assistant({ content: "Spain won [1]." }),
 			);
 			const webRetriever = makeRetriever();
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			const result = await runAgent(
 				{ model: "m", messages: [question] },
@@ -523,7 +522,7 @@ describe("runAgent", () => {
 			const webRetriever = makeRetriever(async () => {
 				throw new Error("engine down");
 			});
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			const result = await runAgent({ model: "m", messages: [question] }, { ollama, webRetriever }, { onEvent });
 
@@ -634,7 +633,7 @@ describe("runAgent", () => {
 
 		it("summarises the earlier messages before answering, and reports the compression", async () => {
 			const ollama = makeOllama(assistant({ content: "A summary." }), assistant({ content: "Hello!" }));
-			const onEvent = jest.fn();
+			const onEvent = vi.fn();
 
 			const result = await runAgent(
 				{ model: "m", messages: [...longHistory, userMessage] },

@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { McpServerConfig } from "../contracts";
 import { MCPClient } from "../mcp";
 import { createMcpToolbox } from "./mcpToolbox";
@@ -11,7 +12,7 @@ type FakeOptions = {
 
 const makeClient = (options: FakeOptions = {}) => {
 	const client = {
-		initialize: jest.fn(async (): Promise<{ response: unknown; sessionId: string | null }> => {
+		initialize: vi.fn(async (): Promise<{ response: unknown; sessionId: string | null }> => {
 			if (options.initializeError) {
 				return {
 					response: { jsonrpc: "2.0", id: "1", error: { code: -32000, message: "nope" } },
@@ -23,10 +24,10 @@ const makeClient = (options: FakeOptions = {}) => {
 				sessionId: options.noSessionId ? null : "sess",
 			};
 		}),
-		sendInitialized: jest.fn(async () => {}),
-		toolsList: jest.fn(async () => ({ jsonrpc: "2.0", id: "2", result: { tools: options.tools ?? [] } })),
-		callTool: jest.fn(async () => options.callResult ?? { jsonrpc: "2.0", id: "3", result: { content: [] } }),
-		closeSession: jest.fn(async () => {}),
+		sendInitialized: vi.fn(async () => {}),
+		toolsList: vi.fn(async () => ({ jsonrpc: "2.0", id: "2", result: { tools: options.tools ?? [] } })),
+		callTool: vi.fn(async () => options.callResult ?? { jsonrpc: "2.0", id: "3", result: { content: [] } }),
+		closeSession: vi.fn(async () => {}),
 	};
 	return client as unknown as MCPClient & typeof client;
 };

@@ -1,3 +1,4 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { Server } from "node:http";
 import { AddressInfo } from "node:net";
@@ -10,10 +11,10 @@ const chatResponse = (content: string) => ({
 
 describe("AgentController (over HTTP)", () => {
 	const ollama = {
-		chat: jest.fn(),
-		generate: jest.fn(),
-		listModels: jest.fn(),
-		showModel: jest.fn(),
+		chat: vi.fn(),
+		generate: vi.fn(),
+		listModels: vi.fn(),
+		showModel: vi.fn(),
 	};
 	const modelOptions = { num_ctx: 8192 };
 	let server: Server;

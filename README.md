@@ -243,7 +243,7 @@ The non-streaming `POST /api/chat` and `POST /agent/run` stay for scripts and ot
 
 **Access control.** Besides network isolation, every `/agent` request must carry the shared secret in the `X-Agent-Token` header (`AGENT_TOKEN`, which must match in the server and agent env files). `MCP_ALLOWED_HOSTS` (optional, comma-separated `host` or `host:port`) restricts which hosts MCP server URLs may point at; set it, and validate server-side, before MCP server URLs can come from users (SSRF).
 
-**Tests.** `npm test` inside `src/backend/agent-server` or `src/backend/server` runs the jest suites.
+**Tests.** `npm test` inside any backend workspace (or `npm test -w @untitled-llm-project/agent-server` from the root) runs its Vitest suite. The tests replace Ollama with fakes; to measure how well the real models do, see [Evals](#evals).
 
 MongoDB defaults (development only):
 - Host (inside Docker network): `db-mongo`
@@ -282,6 +282,44 @@ Taking a model out of `OLLAMA_MODELS` only stops it being pulled: one that is al
 
 To stop a model being pulled at all, do step 1 before running `npm run dev` for the first time: nothing is downloaded until then.
 
+## Evals
+
+The unit tests check that the agent's code is right, with fake models. Evals check how well the real models do at its LLM steps: they run the agent's own code against Ollama on a set of cases and score each output from 0 to 1. Models are not deterministic, so a score is a measure to track (for example, when you change a prompt or add a model), not a pass or fail.
+
+They use [Evalite](https://github.com/mattpocock/evalite), which runs on Vitest, and live in `src/backend/agent-server/evals`:
+
+| Eval | What it scores |
+|---|---|
+| `planWebSearch.eval.ts` | Whether the web search planner searches exactly when a message needs it, and whether its queries make sense without the conversation (references like "their" resolved to names). |
+| `toolCalling.eval.ts` | Whether the model calls an MCP tool when, and only when, a message asks for what one provides, and answers with its result. The tools return fixed values (`evals/support/mcpTools.ts`, a copy of the MCP server's tool list to keep in step with it). |
+| `compressContext.eval.ts` | Whether a compressed chat's summary keeps its names, figures and decisions, and a follow-up question can be answered from it; and how close the token estimate that decides when to compress is to the model's own count. |
+
+**Running them.** Ollama must be running (`npm run dev` starts it, published on `localhost:11434`) with the models you want to evaluate pulled. Then, from the repository root:
+
+```bash
+npm run eval -w @untitled-llm-project/agent-server
+```
+
+This runs every eval once for each model and prints a table of scores. The other ways to run them:
+
+- `npm run eval:serve -w @untitled-llm-project/agent-server` runs them and then serves Evalite's UI on http://localhost:3006, with each case's input, output and scores, and the models side by side. Stop it with `Ctrl+C`.
+- `npm run eval:watch -w @untitled-llm-project/agent-server` reruns the evals you change, with the UI.
+- Add a file name to run one eval, for example `npm run eval -w @untitled-llm-project/agent-server -- evals/planWebSearch.eval.ts`.
+
+Settings, as environment variables (Evalite also reads a `.env` file in `src/backend/agent-server`, but the one `npm run setup` creates points at Ollama by its Docker name, so these have their own names):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `EVAL_MODELS` | `lfm3:1.7b` | Comma-separated models to evaluate, for example `lfm3:1.7b,nemotron-3.5-bolt:e4b`. |
+| `EVAL_OLLAMA_URL` | `http://localhost:11434` | Where Ollama is. |
+| `EVAL_NUM_CTX` | `8192` | The context window for chat requests, like the agent's `OLLAMA_NUM_CTX`. |
+
+In PowerShell, set one for a single run with `$env:EVAL_MODELS = "lfm3:1.7b,qwen3.8:27b"; npm run eval -w @untitled-llm-project/agent-server`. Larger models take far longer, especially on a CPU.
+
+Results are kept in memory and shown while the command runs; they are not saved between runs. Evals are not in CI, which has no GPU and no Ollama.
+
+**Adding an eval.** Create `src/backend/agent-server/evals/<name>.eval.ts`. Each `evalite.each(modelVariants)(name, { data, task, scorers })` call is one eval: `data` is the cases, `task` runs the agent code for one case with the real Ollama client (`evals/support/ollama.ts`), and each scorer turns the output into a score from 0 to 1. Prefer scorers that check something exact (which tool was called, whether the answer contains a value); they are cheaper and more trustworthy than asking a model to grade the answer.
+
 ## Running the LLM on a GPU
 
 Ollama is much faster on a GPU. As a rough guide, `llama3.1:8b` on a 6 GB laptop RTX 3050 generates about 3x faster than on the CPU and reads prompts more than 10x faster. `npm run dev` checks on every start whether Docker can hand a container an NVIDIA GPU, by briefly starting one from the Ollama image with a GPU attached. If it can, it layers `docker-compose.gpu.yml` on top of the main compose file. If it can't, Ollama runs on the CPU as before. The first line of output says which:
@@ -316,7 +354,7 @@ Every backend server logs and traces through `src/backend/telemetry` (`@untitled
 {"level":"info","time":"2026-12-04T11:37:54.635Z","service":"server","trace_id":"aec9…","span_id":"252f…","action_name":"Agent list models","result":"SUCCESS","duration_ms":227.1,"msg":"Agent list models"}
 ```
 
-Use `log.info/warn/error(message, attributes?, error?)` for events, and `measure(name, operation, attributes?)` to time a unit of work: it writes one record with `action_name`, `result` (`SUCCESS`, `ERROR`, or `CANCELLED` when an `AbortSignal` stopped it) and `duration_ms`, and returns or rethrows exactly what the operation did. Errors are logged with their type, message, stack and cause. `LOG_LEVEL` sets the lowest level written (`info` by default, `silent` under Jest). The shared servers import these from `@Shared/logging`.
+Use `log.info/warn/error(message, attributes?, error?)` for events, and `measure(name, operation, attributes?)` to time a unit of work: it writes one record with `action_name`, `result` (`SUCCESS`, `ERROR`, or `CANCELLED` when an `AbortSignal` stopped it) and `duration_ms`, and returns or rethrows exactly what the operation did. Errors are logged with their type, message, stack and cause. `LOG_LEVEL` sets the lowest level written (`info` by default, `silent` under Vitest). The shared servers import these from `@Shared/logging`.
 
 **Traces** are off until `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) points at an OpenTelemetry collector or any backend that accepts OTLP over HTTP. Docker Compose sets it for every backend server, so in development they are on (see Viewing traces below). The other standard `OTEL_*` variables apply too (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SDK_DISABLED`, ...). When tracing is on:
 

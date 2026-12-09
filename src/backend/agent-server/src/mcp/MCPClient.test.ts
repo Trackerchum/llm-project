@@ -1,10 +1,11 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MCPClient, MCP_SESSION_ID } from "./MCPClient";
 
 const rpcResponse = (body: unknown, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(body), { headers });
 
 describe("MCPClient", () => {
-	const fetchMock = jest.fn();
+	const fetchMock = vi.fn();
 
 	beforeEach(() => {
 		fetchMock.mockReset();

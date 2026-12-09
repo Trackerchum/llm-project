@@ -1,8 +1,9 @@
+import { describe, expect, it, vi } from "vitest";
 import { requireAgentToken } from "./requireAgentToken";
 
 const run = (headers: Record<string, string | string[]>) => {
-	const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
-	const next = jest.fn();
+	const res = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() };
+	const next = vi.fn();
 	requireAgentToken("s3cret")({ headers } as never, res as never, next);
 	return { res, next };
 };

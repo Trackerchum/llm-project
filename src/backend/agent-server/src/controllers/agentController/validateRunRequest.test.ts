@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { validateRunRequest } from "./validateRunRequest";
 
 const valid = { model: " llama ", messages: [{ role: "user", content: "hi" }] };

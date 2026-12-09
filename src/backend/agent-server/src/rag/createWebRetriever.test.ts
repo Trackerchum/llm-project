@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWebRetriever, interleave } from "./createWebRetriever";
 import { parseLiteResults } from "./search/duckDuckGo";
 import { createSearxngSearch } from "./search/searxng";
@@ -11,7 +12,7 @@ describe("createSearxngSearch", () => {
 	});
 
 	it("asks for JSON and keeps results with real URLs, up to the limit", async () => {
-		const fetchMock = jest.fn(
+		const fetchMock = vi.fn(
 			async () =>
 				new Response(
 					JSON.stringify({
@@ -40,7 +41,7 @@ describe("createSearxngSearch", () => {
 	});
 
 	it("throws on an error status so the fallback engine is used", async () => {
-		global.fetch = jest.fn(async () => new Response("forbidden", { status: 403 })) as unknown as typeof fetch;
+		global.fetch = vi.fn(async () => new Response("forbidden", { status: 403 })) as unknown as typeof fetch;
 
 		await expect(createSearxngSearch("http://searxng:8080").search("q", { limit: 5 })).rejects.toThrow("HTTP 403");
 	});
@@ -56,11 +57,11 @@ const filler = (topic: string) =>
 
 const makeSearch = (results: Record<string, SearchResult[]>): SearchProvider => ({
 	name: "fake",
-	search: jest.fn(async (query: string) => results[query] ?? []),
+	search: vi.fn(async (query: string) => results[query] ?? []),
 });
 
 const makeFetch = (pages: Record<string, string>): FetchPage =>
-	jest.fn(async (url: string) => {
+	vi.fn(async (url: string) => {
 		if (!(url in pages)) {
 			throw new Error("unreachable");
 		}
@@ -160,7 +161,7 @@ describe("createWebRetriever", () => {
 			cats: [result("https://a.com"), result("https://b.com"), result("https://c.com")],
 		});
 		// Embeds the felines page close to the query and everything else far away.
-		const embed: Embed = jest.fn(async (texts: string[], kind: string) =>
+		const embed: Embed = vi.fn(async (texts: string[], kind: string) =>
 			texts.map((text) => (kind === "query" || text.includes("Felines") ? [1, 0] : [0, 1])),
 		);
 		const urls = (context: { sources: { url: string }[] }) => context.sources.map((source) => source.url);
@@ -169,7 +170,7 @@ describe("createWebRetriever", () => {
 		expect(urls(await withEmbeddings.retrieve(["cats"], "cats"))).toEqual(["https://b.com", "https://a.com"]);
 		expect(embed).toHaveBeenCalledWith(["cats"], "query", undefined);
 
-		const failingEmbed: Embed = jest.fn(async () => {
+		const failingEmbed: Embed = vi.fn(async () => {
 			throw new Error("model not found");
 		});
 		const withoutEmbeddings = createWebRetriever(

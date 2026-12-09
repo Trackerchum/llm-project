@@ -1,7 +1,8 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { claimAnonymousChats } from "./claimAnonymousChats";
 
-const mockMove = jest.fn();
-jest.mock("./chatHistoryStore", () => ({
+const mockMove = vi.fn();
+vi.mock("./chatHistoryStore", () => ({
 	moveAnonymousChatsToUser: (...args: unknown[]) => mockMove(...args),
 }));
 
@@ -11,9 +12,9 @@ const clients = { mongoClient: {}, redisClient: {} } as never;
 const signedInRequest = (sessionId: string) => {
 	const res = {
 		locals: { chatOwner: { kind: "user", userId: "user-1" }, leftoverAnonymousSessionId: sessionId },
-		clearCookie: jest.fn(),
+		clearCookie: vi.fn(),
 	};
-	const next = jest.fn();
+	const next = vi.fn();
 	const done = claimAnonymousChats(clients)({ secure: false } as never, res as never, next);
 	return { res, next, done };
 };

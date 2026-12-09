@@ -27,7 +27,9 @@ npm run build
 npm test -w main-ui -- --watchAll=false
 ```
 
-Backend tests aren't in CI yet; run them per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`.
+Backend tests (Vitest) aren't in CI yet; run them per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`. Test files import `describe`, `it`, `expect` and `vi` from `vitest`; there are no globals.
+
+When you change a prompt or an LLM step in the agent server (web search planning, tool calling, context compression), run the evals against Ollama as well (`npm run eval -w @untitled-llm-project/agent-server`, see the README's Evals section) and compare the scores with `main`.
 
 ## Dependencies
 

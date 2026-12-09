@@ -40,9 +40,6 @@ export default tseslint.config(
 	},
 	{
 		files: ["**/*.test.ts"],
-		languageOptions: {
-			globals: { ...globals.jest },
-		},
 		rules: {
 			// Tests cast parsed JSON and mocks freely.
 			"@typescript-eslint/no-explicit-any": "off",

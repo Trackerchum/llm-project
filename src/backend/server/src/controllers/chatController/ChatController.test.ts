@@ -1,16 +1,17 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { imageIdOf } from "../../chatImages";
 import { ChatController } from "./ChatController";
 
-const mockGetHistory = jest.fn();
-const mockSaveHistory = jest.fn();
-const mockGetImages = jest.fn();
-const mockSaveImages = jest.fn();
-const mockSaveArchive = jest.fn();
+const mockGetHistory = vi.fn();
+const mockSaveHistory = vi.fn();
+const mockGetImages = vi.fn();
+const mockSaveImages = vi.fn();
+const mockSaveArchive = vi.fn();
 
-jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
+vi.mock("@Shared/clients/mongoClient/chatHistory", () => ({
 	saveUserChatArchive: (...args: unknown[]) => mockSaveArchive(...args),
 	getUserChatHistoryById: (...args: unknown[]) => mockGetHistory(...args),
 	saveUserChatHistory: (...args: unknown[]) => mockSaveHistory(...args),
@@ -20,7 +21,7 @@ jest.mock("@Shared/clients/mongoClient/chatHistory", () => ({
 
 // Authentication is covered elsewhere; here any request is signed in as user "user-1", unless a test signs out.
 let mockSignedIn = true;
-jest.mock("@Shared/middleware/verifyToken", () => ({
+vi.mock("@Shared/middleware/verifyToken", () => ({
 	readAccessToken: () => (mockSignedIn ? "token" : undefined),
 	verifyToken: (_req: unknown, res: { locals: Record<string, unknown> }, next: () => void) => {
 		res.locals.user = { id: "user-1" };
@@ -30,21 +31,21 @@ jest.mock("@Shared/middleware/verifyToken", () => ({
 
 describe("ChatController", () => {
 	const agentClient = {
-		run: jest.fn(),
-		runStream: jest.fn(),
-		title: jest.fn(),
-		generate: jest.fn(),
-		listModels: jest.fn(),
+		run: vi.fn(),
+		runStream: vi.fn(),
+		title: vi.fn(),
+		generate: vi.fn(),
+		listModels: vi.fn(),
 	};
 	const mongoClient = {} as never;
 	const redisClient = {
-		hashGet: jest.fn(),
-		hashGetAll: jest.fn(),
-		hashTakeAll: jest.fn(),
-		hashSetWithExpiry: jest.fn(),
-		hashDelete: jest.fn(),
-		delete: jest.fn(),
-		expire: jest.fn(),
+		hashGet: vi.fn(),
+		hashGetAll: vi.fn(),
+		hashTakeAll: vi.fn(),
+		hashSetWithExpiry: vi.fn(),
+		hashDelete: vi.fn(),
+		delete: vi.fn(),
+		expire: vi.fn(),
 	};
 	let server: Server;
 	let baseUrl: string;

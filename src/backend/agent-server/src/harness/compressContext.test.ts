@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import { Message } from "../contracts";
 import {
 	compressContext,
@@ -32,7 +33,7 @@ describe("compressContext", () => {
 	});
 
 	it("leaves a conversation that fits alone", async () => {
-		const ollama = { chat: jest.fn() };
+		const ollama = { chat: vi.fn() };
 		const messages = [system, ...conversation(2), question];
 
 		const result = await compressContext({ ollama, model: "m", messages, contextWindow: 8192 });
@@ -42,8 +43,8 @@ describe("compressContext", () => {
 	});
 
 	it("replaces the messages between the system prompt and the question with a summary", async () => {
-		const ollama = { chat: jest.fn().mockResolvedValue(reply("The user asked about the planets.")) };
-		const onEvent = jest.fn();
+		const ollama = { chat: vi.fn().mockResolvedValue(reply("The user asked about the planets.")) };
+		const onEvent = vi.fn();
 		const earlier = conversation(10);
 
 		const result = await compressContext({
@@ -76,7 +77,7 @@ describe("compressContext", () => {
 
 	it("summarises a conversation too long for one request a part at a time, carrying the summary forward", async () => {
 		const ollama = {
-			chat: jest
+			chat: vi
 				.fn()
 				.mockResolvedValueOnce(reply("First part."))
 				.mockResolvedValueOnce(reply("<think>hmm</think>First and second parts."))
@@ -97,7 +98,7 @@ describe("compressContext", () => {
 	});
 
 	it("mentions images and an earlier summary to the summariser, without sending images", async () => {
-		const ollama = { chat: jest.fn().mockResolvedValue(reply("New summary.")) };
+		const ollama = { chat: vi.fn().mockResolvedValue(reply("New summary.")) };
 		const earlierSummary: Message = { role: "system", content: `${SUMMARY_PREFIX}Old summary.` };
 		const withImage: Message = { role: "user", content: "What is this?", images: ["aGk="] };
 
@@ -115,8 +116,8 @@ describe("compressContext", () => {
 	});
 
 	it("goes on with the whole conversation, and says so, if summarising fails", async () => {
-		const ollama = { chat: jest.fn().mockResolvedValue({ ok: false, error: "boom", statusCode: 500, body: "" }) };
-		const onEvent = jest.fn();
+		const ollama = { chat: vi.fn().mockResolvedValue({ ok: false, error: "boom", statusCode: 500, body: "" }) };
+		const onEvent = vi.fn();
 		const messages = [system, ...conversation(10), question];
 
 		const result = await compressContext({ ollama, model: "m", messages, contextWindow: 2048, onEvent });
@@ -127,7 +128,7 @@ describe("compressContext", () => {
 
 	it("goes by the model's count of the conversation so far, estimating only what came after it", async () => {
 		const short = [system, ...conversation(2), question];
-		const compressing = { chat: jest.fn().mockResolvedValue(reply("A summary.")) };
+		const compressing = { chat: vi.fn().mockResolvedValue(reply("A summary.")) };
 		const counted = await compressContext({
 			ollama: compressing,
 			model: "m",
@@ -138,7 +139,7 @@ describe("compressContext", () => {
 		expect(counted.compression).toBeDefined();
 
 		const long = [system, ...conversation(10), question];
-		const leaving = { chat: jest.fn() };
+		const leaving = { chat: vi.fn() };
 		const measured = { tokens: 500, messages: long.length - 1 };
 		expect(conversationTokens(long, measured)).toBe(500 + estimateTokens([question]));
 		await expect(
@@ -153,7 +154,7 @@ describe("compressContext", () => {
 	});
 
 	it("doesn't compress a first message, however long", async () => {
-		const ollama = { chat: jest.fn() };
+		const ollama = { chat: vi.fn() };
 		const messages = [system, { role: "user" as const, content: "x".repeat(20000) }];
 
 		expect(await compressContext({ ollama, model: "m", messages, contextWindow: 2048 })).toEqual({ messages });

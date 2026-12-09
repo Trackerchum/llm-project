@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it } from "vitest";
 import { createConsoleTelemetry } from "./consoleTelemetry";
 import { LogLevel, LogRecord, Telemetry } from "./contracts";
 import { getTelemetry, log, measure, setTelemetry } from "./index";
