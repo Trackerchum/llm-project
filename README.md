@@ -360,9 +360,11 @@ Use `log.info/warn/error(message, attributes?, error?)` for events, and `measure
 
 - every `measure` call is a span, and log lines carry the `trace_id` and `span_id` of the span they were written in;
 - incoming requests continue the caller's trace, and requests to the other services (with `fetch` or `http`) carry it on with a W3C `traceparent` header, so a chat request is one trace from the server through the agent server to Ollama, MCP and SearXNG;
-- only internal hosts (single-label Docker service names such as `llm-ollama`, and loopback addresses) are sent trace headers: web pages and search engines on the internet are not.
+- only internal hosts (single-label Docker service names such as `llm-ollama`, and loopback addresses) are sent trace headers: web pages and search engines on the internet are not;
+- request spans are named after their Express route (`GET /chatHistory/:chatId`), with a span for each middleware and route handler;
+- every MongoDB and Redis command is a span. MongoDB statements have their values replaced by `?`, and Redis spans record only the command name, because keys hold emails and session ids.
 
-The servers are bundled with tsup, so OpenTelemetry instrumentations that patch npm packages as they load (Express, MongoDB, Redis) don't apply. Request spans therefore carry the HTTP method but not the Express route; the `measure` spans around MongoDB, Redis and agent calls cover the rest.
+The servers are bundled with tsup, but the Express, MongoDB and Redis instrumentations patch those packages as Node loads them from `node_modules`. So each server's `tsup.config.ts` leaves them out of the bundle with `tracedBundleOptions` (in `telemetry/src/bundling.ts`), and they are required at runtime. To instrument another package, add it to `instrumentedPackages` there as well as registering its instrumentation in `tracing.ts`.
 
 **Viewing traces.** `npm run dev` also starts `observability-lgtm` ([grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm): an OpenTelemetry collector, Tempo, Prometheus, Loki and Grafana in one container), and the backend servers send their traces to it. Open Grafana at **http://localhost:3001** (no login; port 3000 is the frontend), then:
 
