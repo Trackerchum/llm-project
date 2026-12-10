@@ -26,7 +26,7 @@ jobs:
 
             - uses: actions/setup-node@v4
               with:
-                  # Matches the node:22 images used in docker-compose.
+                  # Matches the node:22 images used in docker-compose (22.15 or later, for OpenTelemetry 3.x).
                   node-version: 22
                   cache: npm
 
