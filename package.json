@@ -30,7 +30,7 @@
         "build": "npm run build --workspaces --if-present"
     },
     "engines": {
-        "node": ">=22",
+        "node": ">=22.15.0",
         "npm": ">=10"
     }
 }
