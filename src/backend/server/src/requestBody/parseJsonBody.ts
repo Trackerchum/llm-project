@@ -34,7 +34,8 @@ const describeError = (error: BodyParserError): { status: number; message: strin
  */
 export const parseJsonBody = (limit: number = MAX_BODY_BYTES): RequestHandler => {
 	const parse = express.json({ limit });
-	return (req, res, next) => {
+	// Named, so its trace span reads "middleware - parseJsonBody".
+	const parseJsonBody: RequestHandler = (req, res, next) => {
 		parse(req, res, (error?: unknown) => {
 			if (!error) {
 				return next();
@@ -43,4 +44,5 @@ export const parseJsonBody = (limit: number = MAX_BODY_BYTES): RequestHandler =>
 			res.status(status).json({ ok: false, error: message });
 		});
 	};
+	return parseJsonBody;
 };
