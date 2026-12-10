@@ -1,3 +1,4 @@
+import MessageMarkdown from "./MessageMarkdown";
 import { splitSources } from "./splitSources";
 import "./MessageText.scss";
 
@@ -6,7 +7,7 @@ interface Props {
 }
 
 /**
- * A chat message's text, with any source list the assistant appended shown as links titled by the page. When the
+ * An assistant message's text, rendered as Markdown, with any source list the assistant appended shown as links titled by the page. When the
  * answer cites some of the sources, the ones it does not cite are marked as such.
  */
 const MessageText = ({ text }: Props) => {
@@ -15,7 +16,7 @@ const MessageText = ({ text }: Props) => {
 
 	return (
 		<>
-			{body}
+			<MessageMarkdown text={body} />
 			{sources.length > 0 && (
 				<div className="messageSources">
 					<div className="messageSourcesHeading" aria-hidden="true">

@@ -105,4 +105,60 @@ describe("MessageText", () => {
 		expect(screen.getByText("Just an answer.")).toBeInTheDocument();
 		expect(screen.queryByRole("list")).not.toBeInTheDocument();
 	});
+
+	it("renders the answer's Markdown", () => {
+		render(
+			<MessageText
+				text={[
+					"### Quick Fix Checklist",
+					"",
+					"Use **bold** and `code`.",
+					"",
+					"| Area | Action |",
+					"| :--- | :--- |",
+					"| **Results** | Add metrics. |",
+					"",
+					"- one",
+					"- two",
+				].join("\n")}
+			/>,
+		);
+
+		// The page's title is the h1, so "###" becomes an h4.
+		expect(screen.getByRole("heading", { level: 4, name: "Quick Fix Checklist" })).toBeInTheDocument();
+		expect(screen.getByText("bold").tagName).toBe("STRONG");
+		expect(screen.getByText("code").tagName).toBe("CODE");
+		const table = within(screen.getByRole("region", { name: "Table" })).getByRole("table");
+		expect(within(table).getByRole("columnheader", { name: "Area" })).toBeInTheDocument();
+		expect(within(table).getByRole("cell", { name: "Results" })).toBeInTheDocument();
+		expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["one", "two"]);
+	});
+
+	it("keeps single line breaks", () => {
+		const { container } = render(<MessageText text={"First line\nSecond line"} />);
+		expect(container.querySelector("br")).toBeInTheDocument();
+	});
+
+	it("opens links in a new tab and drops unsafe ones", () => {
+		render(<MessageText text="[Docs](https://example.com/docs) and [bad](javascript:alert(1))" />);
+
+		const link = screen.getByRole("link", { name: "Docs" });
+		expect(link).toHaveAttribute("target", "_blank");
+		expect(link).toHaveAttribute("rel", "noopener noreferrer");
+		expect(screen.getByText("bad").closest("a")).not.toHaveAttribute("href", expect.stringContaining("javascript"));
+	});
+
+	it("does not render raw HTML or load images", () => {
+		const { container } = render(
+			<MessageText text={"<script>alert(1)</script><b>raw</b>\n\n![a chart](https://tracker.example/x.png)"} />,
+		);
+
+		expect(container.querySelector("script, b, img")).not.toBeInTheDocument();
+		expect(screen.getByText("a chart")).toBeInTheDocument();
+	});
+
+	it("leaves citations as text", () => {
+		render(<MessageText text={answer} />);
+		expect(screen.getByText(/heralded as a masterpiece \[3\]\./)).toBeInTheDocument();
+	});
 });
