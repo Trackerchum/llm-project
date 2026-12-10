@@ -1,7 +1,10 @@
 import { context, propagation, trace } from "@opentelemetry/api";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
+import { ExpressInstrumentation } from "@opentelemetry/instrumentation-express";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
+import { MongoDBInstrumentation } from "@opentelemetry/instrumentation-mongodb";
+import { RedisInstrumentation } from "@opentelemetry/instrumentation-redis";
 import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import { BatchSpanProcessor, SimpleSpanProcessor, SpanExporter } from "@opentelemetry/sdk-trace-base";
@@ -49,12 +52,12 @@ export const isTracingConfigured = (env: NodeJS.ProcessEnv): boolean =>
 	Boolean(env.OTEL_EXPORTER_OTLP_ENDPOINT || env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT);
 
 /**
- * Registers a global tracer provider, W3C trace-context propagation and the HTTP and fetch instrumentations. Call it
- * before the code that serves or makes HTTP requests is loaded.
+ * Registers a global tracer provider, W3C trace-context propagation and the instrumentations: HTTP and fetch, Express
+ * (which names each request span after its route), MongoDB and Redis. Call it before the code that serves or makes
+ * HTTP requests is loaded.
  *
- * The services are bundled, so instrumentations that patch npm packages when they are required (Express, MongoDB,
- * Redis) would not see them. Node's own `http` module and `fetch` are not bundled, so incoming requests and outgoing
- * calls are traced, and the services' own `measure` spans cover the rest.
+ * The Express, MongoDB and Redis instrumentations patch those packages as Node loads them from node_modules, so a
+ * service's bundle must leave them out: see `instrumentedPackages`.
  */
 export const startTracing = ({
 	serviceName,
@@ -85,6 +88,14 @@ export const startTracing = ({
 			new UndiciInstrumentation({
 				ignoreRequestHook: (request) => !traceRequestsTo(hostnameOf(request.origin)),
 			}),
+			// Spans for each middleware and route handler, and the matched route (`GET /chat/:id`) as the request
+			// span's name and `http.route`.
+			new ExpressInstrumentation(),
+			// Statements are recorded with their values replaced by `?`.
+			new MongoDBInstrumentation(),
+			// Keys hold emails and session ids, so only the command name is recorded. Commands outside a trace, such
+			// as the client's own reconnects, get no span.
+			new RedisInstrumentation({ dbStatementSerializer: (command) => command, requireParentSpan: true }),
 		],
 	});
 
