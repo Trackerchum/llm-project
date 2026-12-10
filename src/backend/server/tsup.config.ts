@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { tracedBundleOptions } from "../telemetry/src/bundling";
 
 export default defineConfig((options) => {
 	const isDev = options.env?.["NODE_ENV"] === "dev";
@@ -13,6 +14,8 @@ export default defineConfig((options) => {
 		},
 		sourcemap: true,
 		watch: isDev,
-		noExternal: [/(.*)/],
+		// One file with every package in it, except those tracing patches as they load, which are required from
+		// node_modules at runtime.
+		...tracedBundleOptions(),
 	};
 });
