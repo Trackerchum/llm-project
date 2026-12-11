@@ -168,8 +168,12 @@ const ChatPage = () => {
 
 				setAvailableModels(response.data.models);
 				setModelDetails(response.data.details ?? []);
-				if (response.data.models.length > 0) {
-					setSelectedModel(response.data.models[0]);
+				if (response.data.models.length > 1) {
+					setSelectedModel(response.data.models[1]);
+				} else {
+					if (response.data.models.length > 0) {
+						setSelectedModel(response.data.models[0]);
+					}
 				}
 			} catch (error) {
 				if (abortController.signal.aborted) {
