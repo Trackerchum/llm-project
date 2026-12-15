@@ -1,6 +1,9 @@
 import { createClient, RedisClientType } from "redis";
 import { log, measure } from "../../logging";
 
+/** A value Redis returned, or null for a missing one. */
+const stringOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
 export class RedisClient {
 	private Client: RedisClientType;
 	isConnected: boolean;
@@ -73,10 +76,7 @@ export class RedisClient {
 
 	/** Reads a key and deletes it in one step, so of several callers racing for the same key only one gets its value. */
 	take = (key: string): Promise<string | null> => {
-		return measure("RedisClient getDel", async () => {
-			const value = await this.Client.getDel(key);
-			return typeof value === "string" ? value : null;
-		});
+		return measure("RedisClient getDel", async () => stringOrNull(await this.Client.getDel(key)));
 	};
 
 	delete = (key: string) => {
@@ -84,10 +84,7 @@ export class RedisClient {
 	};
 
 	hashGet = (key: string, field: string): Promise<string | null> => {
-		return measure("RedisClient hGet", async () => {
-			const value = await this.Client.hGet(key, field);
-			return typeof value === "string" ? value : null;
-		});
+		return measure("RedisClient hGet", async () => stringOrNull(await this.Client.hGet(key, field)));
 	};
 
 	/** The values of `fields` in a hash, in the same order; null for a field it does not have. */
@@ -97,7 +94,7 @@ export class RedisClient {
 				return [];
 			}
 			const values = await this.Client.hmGet(key, fields);
-			return values.map((value) => (typeof value === "string" ? value : null));
+			return values.map(stringOrNull);
 		});
 	};
 
@@ -117,11 +114,8 @@ export class RedisClient {
 	};
 
 	/** Sets one field of a hash and makes the whole key expire `ttlSeconds` from now, atomically. */
-	hashSetWithExpiry = async (key: string, field: string, value: string, ttlSeconds: number) => {
-		await measure("RedisClient hSet+expire", () =>
-			this.Client.multi().hSet(key, field, value).expire(key, ttlSeconds).exec(),
-		);
-	};
+	hashSetWithExpiry = (key: string, field: string, value: string, ttlSeconds: number) =>
+		this.hashSetManyWithExpiry(key, { [field]: value }, ttlSeconds);
 
 	/** Sets several fields of a hash and makes the whole key expire `ttlSeconds` from now, atomically. */
 	hashSetManyWithExpiry = async (key: string, values: Record<string, string>, ttlSeconds: number) => {
