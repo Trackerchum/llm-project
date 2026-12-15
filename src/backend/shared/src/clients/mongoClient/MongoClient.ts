@@ -1,4 +1,5 @@
 import {
+	Collection,
 	Db,
 	Document,
 	Filter,
@@ -49,52 +50,53 @@ export class MongoClient {
 	};
 
 	// Convenience method similar to Redis set/get for key-value style storage.
-	set = async <T>(collectionName: string, key: string, value: T) => {
-		const collection = this.getDatabase().collection<{ _id: string; value: T }>(collectionName);
-		return measure("MongoClient set", () =>
+	set = async <T>(collectionName: string, key: string, value: T) =>
+		this.measureOn(collectionName, "set", (collection: Collection<{ _id: string; value: T }>) =>
 			collection.updateOne({ _id: key }, { $set: { value } }, { upsert: true }),
 		);
-	};
 
 	get = async <T>(collectionName: string, key: string): Promise<T | null> => {
-		const collection = this.getDatabase().collection<{ _id: string; value: T }>(collectionName);
-		const document = await measure("MongoClient get", () => collection.findOne({ _id: key }));
+		const document = await this.measureOn(
+			collectionName,
+			"get",
+			(collection: Collection<{ _id: string; value: T }>) => collection.findOne({ _id: key }),
+		);
 		return document?.value ?? null;
 	};
 
-	insertOne = <T extends Document>(collectionName: string, document: OptionalUnlessRequiredId<T>) => {
-		const collection = this.getDatabase().collection<T>(collectionName);
-		return measure("MongoClient insertOne", () => collection.insertOne(document));
-	};
+	insertOne = <T extends Document>(collectionName: string, document: OptionalUnlessRequiredId<T>) =>
+		this.measureOn(collectionName, "insertOne", (collection: Collection<T>) => collection.insertOne(document));
 
-	findOne = <T extends Document>(collectionName: string, filter: Filter<T>) => {
-		const collection = this.getDatabase().collection<T>(collectionName);
-		return measure("MongoClient findOne", () => collection.findOne(filter));
-	};
+	findOne = <T extends Document>(collectionName: string, filter: Filter<T>) =>
+		this.measureOn(collectionName, "findOne", (collection: Collection<T>) => collection.findOne(filter));
 
-	find = <T extends Document>(collectionName: string, filter: Filter<T>) => {
-		const collection = this.getDatabase().collection<T>(collectionName);
-		return measure("MongoClient find", () => collection.find(filter).toArray());
-	};
+	find = <T extends Document>(collectionName: string, filter: Filter<T>) =>
+		this.measureOn(collectionName, "find", (collection: Collection<T>) => collection.find(filter).toArray());
 
 	updateOne = <T extends Document>(
 		collectionName: string,
 		filter: Filter<T>,
 		update: UpdateFilter<T>,
 		options?: UpdateOptions,
-	) => {
-		const collection = this.getDatabase().collection<T>(collectionName);
-		return measure("MongoClient updateOne", () => collection.updateOne(filter, update, options));
-	};
+	) =>
+		this.measureOn(collectionName, "updateOne", (collection: Collection<T>) =>
+			collection.updateOne(filter, update, options),
+		);
 
-	deleteOne = <T extends Document>(collectionName: string, filter: Filter<T>) => {
-		const collection = this.getDatabase().collection<T>(collectionName);
-		return measure("MongoClient deleteOne", () => collection.deleteOne(filter));
-	};
+	deleteOne = <T extends Document>(collectionName: string, filter: Filter<T>) =>
+		this.measureOn(collectionName, "deleteOne", (collection: Collection<T>) => collection.deleteOne(filter));
 
-	deleteMany = <T extends Document>(collectionName: string, filter: Filter<T>) => {
+	deleteMany = <T extends Document>(collectionName: string, filter: Filter<T>) =>
+		this.measureOn(collectionName, "deleteMany", (collection: Collection<T>) => collection.deleteMany(filter));
+
+	/** Runs `operation` on a collection, measured as "MongoClient <name>". */
+	private measureOn = <T extends Document, R>(
+		collectionName: string,
+		name: string,
+		operation: (collection: Collection<T>) => Promise<R>,
+	): Promise<R> => {
 		const collection = this.getDatabase().collection<T>(collectionName);
-		return measure("MongoClient deleteMany", () => collection.deleteMany(filter));
+		return measure(`MongoClient ${name}`, () => operation(collection));
 	};
 
 	private getDatabase = (): Db => {
