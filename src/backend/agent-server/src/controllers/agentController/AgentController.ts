@@ -119,29 +119,24 @@ export class AgentController extends Controller {
 			return this.respondWithStream(res, validationResult.value);
 		});
 
-		app.post(`${this.baseUrl}/title`, async (req, res) => {
-			const validationResult = validatePromptRequest(req.body);
-			if (validationResult.ok === false) {
-				return this.sendError(res, 400, validationResult.error);
-			}
+		// Each takes a model and a prompt, and replies with the generated text under `field`.
+		const promptRoutes = [
+			{ path: "title", field: "title", generate: generateTitle },
+			{ path: "generate", field: "response", generate: generateText },
+		];
+		for (const { path, field, generate } of promptRoutes) {
+			app.post(`${this.baseUrl}/${path}`, async (req, res) => {
+				const validationResult = validatePromptRequest(req.body);
+				if (validationResult.ok === false) {
+					return this.sendError(res, 400, validationResult.error);
+				}
 
-			const { model, prompt } = validationResult.value;
-			return this.respond(res, async () => ({
-				title: await generateTitle(this.deps.ollama, model, prompt, this.deps.modelOptions),
-			}));
-		});
-
-		app.post(`${this.baseUrl}/generate`, async (req, res) => {
-			const validationResult = validatePromptRequest(req.body);
-			if (validationResult.ok === false) {
-				return this.sendError(res, 400, validationResult.error);
-			}
-
-			const { model, prompt } = validationResult.value;
-			return this.respond(res, async () => ({
-				response: await generateText(this.deps.ollama, model, prompt, this.deps.modelOptions),
-			}));
-		});
+				const { model, prompt } = validationResult.value;
+				return this.respond(res, async () => ({
+					[field]: await generate(this.deps.ollama, model, prompt, this.deps.modelOptions),
+				}));
+			});
+		}
 
 		app.get(`${this.baseUrl}/models`, async (_req, res) =>
 			this.respond(res, async () => {
