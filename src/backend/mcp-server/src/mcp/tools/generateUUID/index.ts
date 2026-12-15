@@ -1,3 +1,4 @@
-import { generateUUID } from "./generateUUID";
+import { createUUIDTool, generateUUID } from "./generateUUID";
+import { countInputSchema } from "./inputSchema";
 
-export { generateUUID };
+export { countInputSchema, createUUIDTool, generateUUID };

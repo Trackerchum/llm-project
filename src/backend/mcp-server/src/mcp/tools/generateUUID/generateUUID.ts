@@ -27,12 +27,17 @@ const getSafeCount = (count?: number | string): number => {
 	return normalizedCount;
 };
 
-const generateUUID: Tool = {
-	name: "generateUUID",
-	method: "generateUUID",
+/** A tool that generates UUID v4 values. generateGUID is the same tool under another name. */
+const createUUIDTool = (
+	name: string,
+	toolDescription: string,
+	toolInputSchema: Tool["config"]["inputSchema"],
+): Tool => ({
+	name,
+	method: name,
 	config: {
-		description,
-		inputSchema,
+		description: toolDescription,
+		inputSchema: toolInputSchema,
 	},
 	cb: async (args: GenerateUUIDArgs) => {
 		const count = getSafeCount(args.count);
@@ -47,6 +52,8 @@ const generateUUID: Tool = {
 			],
 		};
 	},
-};
+});
 
-export { generateUUID };
+const generateUUID = createUUIDTool("generateUUID", description, inputSchema);
+
+export { createUUIDTool, generateUUID };
