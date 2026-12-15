@@ -1,6 +1,7 @@
 import { Message, WebSearchRecord } from "../../contracts";
 import { RetrievedContext } from "../../rag";
 import { citedSourceIds } from "./citeSources";
+import { formatSources, sourceText } from "./formatSources";
 
 /** Characters of passage text kept per source, and in all, when a search is stored with its message. */
 const MAX_CHARS_PER_SOURCE = 600;
@@ -26,10 +27,7 @@ const recordSearch = (context: RetrievedContext, answer: string, searchedOn: str
 		if (budget < 100) {
 			break;
 		}
-		const text = context.passages
-			.filter((passage) => passage.sourceId === source.id)
-			.map((passage) => passage.text)
-			.join(" … ");
+		const text = sourceText(context.passages, source.id, " … ");
 		const kept = shorten(text, Math.min(MAX_CHARS_PER_SOURCE, budget));
 		passages.push({ sourceId: source.id, text: kept });
 		budget -= kept.length;
@@ -49,15 +47,7 @@ const recordSearch = (context: RetrievedContext, answer: string, searchedOn: str
 
 /** A user message with the evidence its answer was based on, as the model sees it in later turns. */
 const showRecord = (content: string, record: WebSearchRecord): string => {
-	const sources = record.sources
-		.map((source) => {
-			const text = record.passages
-				.filter((passage) => passage.sourceId === source.id)
-				.map((passage) => passage.text)
-				.join(" … ");
-			return `[${source.id}] ${source.title}\nURL: ${source.url}\n${text}`;
-		})
-		.join("\n\n");
+	const sources = formatSources(record.sources, record.passages, " … ");
 	return `${content}\n\n(Web search results the answer was based on, searched on ${record.searchedOn}:\n\n${sources})`;
 };
 
