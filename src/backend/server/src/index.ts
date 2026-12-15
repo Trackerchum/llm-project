@@ -16,16 +16,7 @@ app.use(parseJsonBody());
 
 const port = parseInt(process.env.API_PORT, 10);
 
-const diClasses = getDIClasses({
-	redis: {
-		hostname: process.env.REDIS_HOSTNAME,
-		port: parseInt(process.env.REDIS_PORT, 10),
-		password: process.env.REDIS_PASSWORD,
-	},
-	mongo: {
-		url: process.env.MONGO_URL,
-	},
-});
+const diClasses = getDIClasses();
 
 const agentClient = new AgentClient(process.env.AGENT_BASE_URL, process.env.AGENT_TOKEN);
 

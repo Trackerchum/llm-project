@@ -26,16 +26,7 @@ app.use(
 	}),
 );
 
-const diClasses = getDIClasses({
-	redis: {
-		hostname: process.env.REDIS_HOSTNAME,
-		port: parseInt(process.env.REDIS_PORT, 10),
-		password: process.env.REDIS_PASSWORD,
-	},
-	mongo: {
-		url: process.env.MONGO_URL,
-	},
-});
+const diClasses = getDIClasses();
 
 const mcpController = new MCPController("/mcp");
 
