@@ -65,23 +65,26 @@ const MCPTestPage = () => {
 		}
 	};
 
-	const handleInitialize = async () => {
+	/** Runs `method` with the JSON object typed in `paramsText` as its params, or shows why that is not one. */
+	const runWithParams = async (
+		method: "initialize" | "tools/list",
+		label: string,
+		paramsText: string,
+		call: (params: Record<string, unknown>) => Promise<unknown>,
+	) => {
 		try {
-			const params = parseJsonObject(initializeParams);
-			await runAction("initialize", { method: "initialize", params }, () => client.initialize(params));
+			const params = parseJsonObject(paramsText);
+			await runAction(method, { method, params }, () => call(params));
 		} catch (error) {
-			setErrorMessage(`Initialize params: ${error instanceof Error ? error.message : String(error)}`);
+			setErrorMessage(`${label} params: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	};
 
-	const handleToolsList = async () => {
-		try {
-			const params = parseJsonObject(toolsListParams);
-			await runAction("tools/list", { method: "tools/list", params }, () => client.toolsList(params));
-		} catch (error) {
-			setErrorMessage(`Tools list params: ${error instanceof Error ? error.message : String(error)}`);
-		}
-	};
+	const handleInitialize = () =>
+		runWithParams("initialize", "Initialize", initializeParams, (params) => client.initialize(params));
+
+	const handleToolsList = () =>
+		runWithParams("tools/list", "Tools list", toolsListParams, (params) => client.toolsList(params));
 
 	const handleCallTool = async () => {
 		if (!toolName.trim()) {
