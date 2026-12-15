@@ -15,6 +15,7 @@ export type Attributes = Record<string, AttributeValue | undefined>;
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
+// dry-ignore: the same shape as @untitled-llm-project/telemetry's, kept here on purpose (see above).
 export interface Logger {
 	debug(message: string, attributes?: Attributes): void;
 	info(message: string, attributes?: Attributes): void;
@@ -39,6 +40,7 @@ export interface Telemetry {
 /** How a measured operation ended. An aborted operation (the caller cancelled it) is not an error. */
 export type OperationResult = "SUCCESS" | "ERROR" | "CANCELLED";
 
+// dry-ignore: the same shape as @untitled-llm-project/telemetry's, kept here on purpose (see above).
 /** An error as it is written to the logs. */
 export type SerializedError = {
 	type: string;

@@ -82,6 +82,7 @@ export class MCPClient {
 			return false;
 		}
 
+		// dry-ignore: the agent server's MCP client checks JSON-RPC replies the same way; frontend and backend share no code.
 		const candidate = error as {
 			jsonrpc?: unknown;
 			id?: unknown;
@@ -101,6 +102,7 @@ export class MCPClient {
 		method: string,
 		params?: TParams,
 	): Promise<JsonRpcResponse<TResult>> {
+		// dry-ignore: the agent server's MCP client builds requests the same way; frontend and backend share no code.
 		const payload: JsonRpcRequest<TParams> = {
 			jsonrpc: "2.0",
 			id: createRequestId(),

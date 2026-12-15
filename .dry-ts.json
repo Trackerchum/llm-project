@@ -1,0 +1,5 @@
+{
+    "paths": ["src"],
+    "excludeTests": true,
+    "exclude": ["src/backend/server/src/clients/agentClient/readNdjson.ts"]
+}

@@ -27,10 +27,14 @@
         "typecheck": "npm run typecheck --workspaces --if-present",
         "lint": "npm run lint --workspaces --if-present",
         "prettier:check": "npm run prettier:check --workspaces --if-present",
-        "build": "npm run build --workspaces --if-present"
+        "build": "npm run build --workspaces --if-present",
+        "dry": "dry-ts --fail-on-duplicates"
     },
     "engines": {
         "node": ">=22.15.0",
         "npm": ">=10"
+    },
+    "devDependencies": {
+        "dry-ts": "0.14.2"
     }
 }

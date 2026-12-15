@@ -66,14 +66,8 @@ const toDisplayedMessages = (chat: SavedChat): Message[] => [
 ];
 
 /** The index of the last message the user sent, or -1. */
-const lastUserMessageIndex = (messages: Message[]): number => {
-	for (let index = messages.length - 1; index >= 0; index--) {
-		if (messages[index].host === "user") {
-			return index;
-		}
-	}
-	return -1;
-};
+const lastUserMessageIndex = (messages: Message[]): number =>
+	messages.map((message) => message.host).lastIndexOf("user");
 
 /** An image (or a PDF's page) attached to the message being written, ready to send. */
 type PendingImage = Attachment & PreparedImage;

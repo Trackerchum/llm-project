@@ -1,4 +1,5 @@
 import { RetrievedContext } from "../../rag";
+import { formatSources } from "./formatSources";
 
 /**
  * Rewrites the user's message to carry the retrieved passages, numbered by source, with instructions for using and
@@ -15,15 +16,7 @@ const augmentWithResults = (question: string, context: RetrievedContext, today: 
 		);
 	}
 
-	const sources = context.sources
-		.map((source) => {
-			const passages = context.passages
-				.filter((passage) => passage.sourceId === source.id)
-				.map((passage) => passage.text)
-				.join("\n…\n");
-			return `[${source.id}] ${source.title}\nURL: ${source.url}\n${passages}`;
-		})
-		.join("\n\n");
+	const sources = formatSources(context.sources, context.passages, "\n…\n");
 
 	return (
 		`Web search results (searched on ${today}):\n\n${sources}\n\n` +

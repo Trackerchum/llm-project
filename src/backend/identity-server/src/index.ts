@@ -13,16 +13,7 @@ app.use(express.json());
 
 const port = parseInt(process.env.API_PORT, 10);
 
-const diClasses = getDIClasses({
-	redis: {
-		hostname: process.env.REDIS_HOSTNAME,
-		port: parseInt(process.env.REDIS_PORT, 10),
-		password: process.env.REDIS_PASSWORD,
-	},
-	mongo: {
-		url: process.env.MONGO_URL,
-	},
-});
+const diClasses = getDIClasses();
 
 Promise.all([diClasses.redisClient.connect(), diClasses.mongoClient.connect()])
 	.then(() => {

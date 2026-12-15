@@ -47,6 +47,11 @@ jobs:
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: npm run prettier:check
 
+            # Structural duplicate detection; settings live in .dry-ts.json.
+            - name: Duplicate code (dry-ts)
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              run: npm run dry
+
             - name: Build
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: npm run build

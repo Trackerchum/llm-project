@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { NextFunction, Request, Response } from "express";
 import { readAccessToken, verifyToken } from "@Shared/middleware/verifyToken";
-import { readCookie } from "@Shared/helpers/readCookie";
+import { newCookieSecret, readCookieSecret } from "@Shared/helpers/cookieSecret";
 
 /**
  * Whose chats a request works with: a signed-in user's (kept in MongoDB), or an anonymous browser session's (kept in
@@ -11,14 +10,8 @@ export type ChatOwner = { kind: "user"; userId: string } | { kind: "anonymous"; 
 
 export const ANONYMOUS_SESSION_COOKIE = "anonymous_session";
 
-/** 32 random bytes, base64url-encoded. Anything else in the cookie is ignored and replaced. */
-const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
-/** The anonymous session id in the request's cookie, if it has a well-formed one. */
-const readAnonymousSessionId = (req: Request): string | undefined => {
-	const sessionId = readCookie(req, ANONYMOUS_SESSION_COOKIE);
-	return sessionId && SESSION_ID_PATTERN.test(sessionId) ? sessionId : undefined;
-};
+/** The anonymous session id in the request's cookie, if it has a well-formed one. Anything else is ignored and replaced. */
+const readAnonymousSessionId = (req: Request): string | undefined => readCookieSecret(req, ANONYMOUS_SESSION_COOKIE);
 
 /** Options for setting and clearing the anonymous session cookie, which must match for clearing to work. */
 export const anonymousSessionCookieOptions = (req: Request) => ({
@@ -29,7 +22,7 @@ export const anonymousSessionCookieOptions = (req: Request) => ({
 });
 
 const startAnonymousSession = (req: Request, res: Response): string => {
-	const sessionId = randomBytes(32).toString("base64url");
+	const sessionId = newCookieSecret();
 	// No expiry, so the browser drops it when it closes. The chats it points at expire on their own in Redis.
 	res.cookie(ANONYMOUS_SESSION_COOKIE, sessionId, anonymousSessionCookieOptions(req));
 	return sessionId;
