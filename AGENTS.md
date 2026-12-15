@@ -23,9 +23,12 @@ These match CI (`.github/workflows/ci.yml`). Run from the repository root:
 npm run typecheck
 npm run lint
 npm run prettier:check
+npm run dry
 npm run build
 npm test -w main-ui
 ```
+
+`npm run dry` runs [dry-ts](https://github.com/Dominik-O22/dry-ts), which fails on structurally duplicate TypeScript across all workspaces (test files excluded; settings in `.dry-ts.json`). Fix a finding by sharing the code. If the repetition is deliberate, put `// dry-ignore` on the declaration with a reason.
 
 Backend tests (Vitest) aren't in CI yet; run them per workspace, e.g. `npm test -w @untitled-llm-project/agent-server`. Frontend and backend test files alike import `describe`, `it`, `expect` and `vi` from `vitest`; there are no globals.
 
