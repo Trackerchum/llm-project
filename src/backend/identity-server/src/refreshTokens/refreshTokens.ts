@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { Request, Response } from "express";
 import { RedisClient } from "@Shared/clients/redisClient";
-import { readCookie } from "@Shared/helpers/readCookie";
+import { newCookieSecret, readCookieSecret } from "@Shared/helpers/cookieSecret";
 
 /**
  * Refresh tokens keep a user signed in after their short-lived access token (a JWT) expires. Each one is a random
@@ -21,9 +21,6 @@ export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
  */
 const REFRESH_TOKEN_COOKIE_PATH = "/api/user";
 
-/** 32 random bytes, base64url-encoded. Anything else in the cookie is ignored. */
-const REFRESH_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
 const redisKey = (token: string) => `refresh_token:${createHash("sha256").update(token).digest("hex")}`;
 
 /** Options for setting and clearing the cookie, which must match for clearing to work. */
@@ -34,10 +31,8 @@ const cookieOptions = (req: Request) => ({
 	path: REFRESH_TOKEN_COOKIE_PATH,
 });
 
-const readRefreshToken = (req: Request): string | undefined => {
-	const token = readCookie(req, REFRESH_TOKEN_COOKIE);
-	return token && REFRESH_TOKEN_PATTERN.test(token) ? token : undefined;
-};
+/** The refresh token in the request's cookie, if it has a well-formed one. Anything else in the cookie is ignored. */
+const readRefreshToken = (req: Request): string | undefined => readCookieSecret(req, REFRESH_TOKEN_COOKIE);
 
 /**
  * Starts a new refresh token for the user with this email and sends it to the browser in the cookie, in place of any
@@ -48,7 +43,7 @@ export const issueRefreshToken = async (redisClient: RedisClient, req: Request, 
 	if (previousToken) {
 		await redisClient.delete(redisKey(previousToken));
 	}
-	const token = randomBytes(32).toString("base64url");
+	const token = newCookieSecret();
 	await redisClient.setWithExpiry(redisKey(token), email, REFRESH_TOKEN_TTL_SECONDS);
 	res.cookie(REFRESH_TOKEN_COOKIE, token, { ...cookieOptions(req), maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000 });
 };
